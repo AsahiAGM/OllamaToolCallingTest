@@ -1,3 +1,4 @@
+
 import json
 from urllib.request import Request, urlopen
 
@@ -5,70 +6,73 @@ from tools.dispatcher import execute_tool_call
 from tools.registry import get_tool_definitions
 
 
-url = "http://localhost:11434/api/chat"
+URL = "http://localhost:11434/api/chat"
+MODEL = "qwen3.5:9b"
+MAX_TOOL_ROUNDS = 10
+
 
 messages = [
     {
         "role": "user",
-        "content": "request.jsonのcontentを取得してください。read_requestを使用してください。"
+        "content": "request.jsonのcontentとtitleを取得してください。read_requestとget_request_titleを両方使用してください。"
     }
 ]
 
 payload = {
-    "model": "qwen3.5:9b",
+    "model": MODEL,
     "messages": messages,
     "tools": get_tool_definitions(),
     "stream": False
 }
 
 
-# Initial request
-request = Request(
-    url,
-    data=json.dumps(payload).encode("utf-8"),
-    headers={"Content-Type": "application/json"},
-    method="POST"
-)
+# Tool Calling loop
+for round_number in range(MAX_TOOL_ROUNDS + 1):
 
-with urlopen(request, timeout=300) as response:
-    response_data = json.loads(
-        response.read().decode("utf-8")
+    # Send request
+    request = Request(
+        URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
     )
 
+    with urlopen(request, timeout=300) as response:
+        response_data = json.loads(
+            response.read().decode("utf-8")
+        )
 
-message = response_data["message"]
-tool_calls = message.get("tool_calls", [])
+    message = response_data["message"]
+    tool_calls = message.get("tool_calls", [])
 
-messages.append(message)
+    # Add assistant message to conversation history
+    messages.append(message)
 
+    # No Tool Calls: final response
+    if not tool_calls:
+        print("\n=== Final Response ===")
+        print(message.get("content", ""))
+        break
 
-# Tool execution
-print("=== Tool Execution ===")
+    # Maximum Tool Calling rounds exceeded
+    if round_number == MAX_TOOL_ROUNDS:
+        raise RuntimeError(
+            f"Maximum Tool Calling rounds ({MAX_TOOL_ROUNDS}) exceeded."
+        )
 
-for tool_call in tool_calls:
-    tool_message = execute_tool_call(tool_call)
+    # Execute Tool Calls
+    print(f"\n=== Tool Execution (Round {round_number + 1}) ===")
 
-    print(f"Tool requested: {tool_message['tool_name']}")
-    print(f"Tool result: {tool_message['content']}")
+    for tool_call in tool_calls:
+        tool_message = execute_tool_call(tool_call)
 
-    messages.append(tool_message)
+        print(f"Tool requested: {tool_message['tool_name']}")
+        print(f"Tool result: {tool_message['content']}")
 
+        messages.append(tool_message)
 
-# Final request
-payload["messages"] = messages
+    # Update conversation history for next request
+    payload["messages"] = messages
 
-request = Request(
-    url,
-    data=json.dumps(payload).encode("utf-8"),
-    headers={"Content-Type": "application/json"},
-    method="POST"
-)
-
-with urlopen(request, timeout=300) as response:
-    response_data = json.loads(
-        response.read().decode("utf-8")
-    )
-
-
-print("\n=== Final Response ===")
-print(response_data["message"]["content"])
+else:
+    raise RuntimeError("Tool Calling loop terminated unexpectedly.")
