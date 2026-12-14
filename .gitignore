@@ -1,3 +1,17 @@
 # temps
 */[Oo]bj/
 */[Bb]in/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# tests
+.tests/
+tests/
