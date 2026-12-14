@@ -2,5 +2,5 @@
   "id": 1,
   "title": "prompt test",
   "type": "tool prompt",
-  "content": "echo \"hello, world!!\""
+  "content": "hello, world!!"
 }
