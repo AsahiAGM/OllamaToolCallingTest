@@ -13,5 +13,5 @@ venv/
 .idea/
 
 # tests
-.tests/
-tests/
+# .tests/
+# tests/
