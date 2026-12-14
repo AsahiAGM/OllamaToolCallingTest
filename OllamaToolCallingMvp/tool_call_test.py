@@ -1,29 +1,11 @@
-
 import json
 from urllib.request import Request, urlopen
 
-from tools.request_reader import read_request
-
-
-# Tool name -> Python function
-available_tools = {
-    "read_request": read_request
-}
+from tools.dispatcher import execute_tool_call
+from tools.registry import get_tool_definitions
 
 
 url = "http://localhost:11434/api/chat"
-
-tool_definition = {
-    "type": "function",
-    "function": {
-        "name": "read_request",
-        "description": "Read the content field from the project's request.json file.",
-        "parameters": {
-            "type": "object",
-            "properties": {}
-        }
-    }
-}
 
 messages = [
     {
@@ -35,10 +17,12 @@ messages = [
 payload = {
     "model": "qwen3.5:9b",
     "messages": messages,
-    "tools": [tool_definition],
+    "tools": get_tool_definitions(),
     "stream": False
 }
 
+
+# Initial request
 request = Request(
     url,
     data=json.dumps(payload).encode("utf-8"),
@@ -51,38 +35,26 @@ with urlopen(request, timeout=300) as response:
         response.read().decode("utf-8")
     )
 
+
 message = response_data["message"]
 tool_calls = message.get("tool_calls", [])
 
 messages.append(message)
 
-# tool_callsが存在する場合、対応するPython関数を呼び出す
+
+# Tool execution
 print("=== Tool Execution ===")
 
 for tool_call in tool_calls:
-    function_name = tool_call["function"]["name"]
-    arguments = tool_call["function"]["arguments"]
+    tool_message = execute_tool_call(tool_call)
 
-    print(f"Tool requested: {function_name}")
+    print(f"Tool requested: {tool_message['tool_name']}")
+    print(f"Tool result: {tool_message['content']}")
 
-    tool_function = available_tools.get(function_name)
-
-    if tool_function is None:
-        print(f"Unknown tool: {function_name}")
-        continue
-
-    result = tool_function(**arguments)
-
-    print(f"Tool result: {result}")
-
-    messages.append({
-    "role": "tool",
-    "tool_name": function_name,
-    "content": result
-    })
+    messages.append(tool_message)
 
 
-# 会話履歴再送信
+# Final request
 payload["messages"] = messages
 
 request = Request(
@@ -97,7 +69,6 @@ with urlopen(request, timeout=300) as response:
         response.read().decode("utf-8")
     )
 
+
 print("\n=== Final Response ===")
 print(response_data["message"]["content"])
-
-
