@@ -2,8 +2,8 @@
 import json
 from urllib.request import Request, urlopen
 
-from tools.dispatcher import execute_tool_call
 from tools.registry import get_tool_definitions
+from tools.tool_loop import run_tool_call_loop
 
 
 URL = "http://localhost:11434/api/chat"
@@ -11,25 +11,14 @@ MODEL = "qwen3.5:9b"
 MAX_TOOL_ROUNDS = 10
 
 
-messages = [
-    {
-        "role": "user",
-        "content": "request.jsonのcontentとtitleを取得してください。read_requestとget_request_titleを両方使用してください。"
+def send_chat_request(messages, tools):
+    payload = {
+        "model": MODEL,
+        "messages": messages,
+        "tools": tools,
+        "stream": False
     }
-]
 
-payload = {
-    "model": MODEL,
-    "messages": messages,
-    "tools": get_tool_definitions(),
-    "stream": False
-}
-
-
-# Tool Calling loop
-for round_number in range(MAX_TOOL_ROUNDS + 1):
-
-    # Send request
     request = Request(
         URL,
         data=json.dumps(payload).encode("utf-8"),
@@ -42,37 +31,39 @@ for round_number in range(MAX_TOOL_ROUNDS + 1):
             response.read().decode("utf-8")
         )
 
-    message = response_data["message"]
-    tool_calls = message.get("tool_calls", [])
+    return response_data["message"]
 
-    # Add assistant message to conversation history
-    messages.append(message)
 
-    # No Tool Calls: final response
-    if not tool_calls:
-        print("\n=== Final Response ===")
-        print(message.get("content", ""))
-        break
+def main():
+    messages = [
+        {
+            "role": "user",
+            "content": "request.jsonのcontentとtitleを取得してください。read_requestとget_request_titleを両方使用してください。"
+        }
+    ]
 
-    # Maximum Tool Calling rounds exceeded
-    if round_number == MAX_TOOL_ROUNDS:
-        raise RuntimeError(
-            f"Maximum Tool Calling rounds ({MAX_TOOL_ROUNDS}) exceeded."
-        )
+    tools = get_tool_definitions()
 
-    # Execute Tool Calls
-    print(f"\n=== Tool Execution (Round {round_number + 1}) ===")
+    final_message, execution_log = run_tool_call_loop(
+        messages=messages,
+        tools=tools,
+        send_chat_request=send_chat_request,
+        max_tool_rounds=MAX_TOOL_ROUNDS
+    )
 
-    for tool_call in tool_calls:
-        tool_message = execute_tool_call(tool_call)
+    current_round = None
+
+    for round_number, tool_message in execution_log:
+        if current_round != round_number:
+            print(f"\n=== Tool Execution (Round {round_number}) ===")
+            current_round = round_number
 
         print(f"Tool requested: {tool_message['tool_name']}")
         print(f"Tool result: {tool_message['content']}")
 
-        messages.append(tool_message)
+    print("\n=== Final Response ===")
+    print(final_message.get("content", ""))
 
-    # Update conversation history for next request
-    payload["messages"] = messages
 
-else:
-    raise RuntimeError("Tool Calling loop terminated unexpectedly.")
+if __name__ == "__main__":
+    main()
