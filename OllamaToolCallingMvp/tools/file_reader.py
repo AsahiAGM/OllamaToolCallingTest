@@ -1,0 +1,95 @@
+
+import os
+from pathlib import Path, PureWindowsPath
+
+
+def get_workspace_root() -> Path:
+    configured_root = os.environ.get("TOOL_WORKSPACE_ROOT")
+
+    if configured_root:
+        root = Path(configured_root).expanduser().resolve(strict=True)
+
+        if not root.is_dir():
+            raise NotADirectoryError(
+                f"Workspace root is not a directory: {root}"
+            )
+
+        return root
+
+    current = Path.cwd().resolve()
+
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists():
+            return candidate
+
+    raise RuntimeError("Git repository root was not found.")
+
+
+def resolve_workspace_file(file_path: str) -> Path:
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise ValueError("file_path must be a non-empty string.")
+
+    relative_path = Path(file_path)
+    windows_path = PureWindowsPath(file_path)
+
+    if relative_path.is_absolute() or windows_path.is_absolute():
+        raise ValueError("Absolute paths are not allowed.")
+
+    if (
+        relative_path.is_absolute()
+        or Path(file_path).is_absolute()
+        or file_path.startswith("/")
+        or file_path.startswith("\\")
+    ):
+        raise ValueError("Absolute paths are not allowed.")
+
+    root = get_workspace_root()
+    target = (root / relative_path).resolve(strict=True)
+
+    if not target.is_relative_to(root):
+        raise ValueError("File path is outside the workspace.")
+
+    if not target.is_file():
+        raise ValueError("Target is not a file.")
+
+    return target
+
+
+def read_file_lines(
+    file_path: str,
+    start_line: int,
+    end_line: int
+) -> str:
+
+    if (
+        isinstance(start_line, bool)
+        or not isinstance(start_line, int)
+        or start_line < 1
+    ):
+        raise ValueError("start_line must be an integer greater than 0.")
+
+    if (
+        isinstance(end_line, bool)
+        or not isinstance(end_line, int)
+        or end_line < start_line
+    ):
+        raise ValueError("end_line must be >= start_line.")
+
+    target = resolve_workspace_file(file_path)
+    content = target.read_text(encoding="utf-8")
+    lines = content.splitlines()
+
+    if end_line > len(lines):
+        raise ValueError(
+            f"Requested line {end_line}, but file has {len(lines)} lines."
+        )
+
+    selected_lines = lines[start_line - 1:end_line]
+
+    return "\n".join(
+        f"{line_number}: {line}"
+        for line_number, line in enumerate(
+            selected_lines,
+            start=start_line
+        )
+    )
