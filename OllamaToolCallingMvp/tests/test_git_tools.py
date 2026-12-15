@@ -2,11 +2,11 @@
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from tools.git_tools import git_diff
+from tools.git_tools import git_diff, git_add, git_commit
 
 
 class TestGitDiff(unittest.TestCase):
@@ -227,6 +227,185 @@ class TestGitDiff(unittest.TestCase):
             self.assertNotIn("external secret content", result)
         finally:
             outside_dir.cleanup()
+
+class TestGitAddAndCommit(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        if shutil.which("git") is None:
+            raise unittest.SkipTest("Git executable is not installed.")
+
+    def setUp(self):
+        self.temp_dir = TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+
+        self._git("init")
+        self._git("config", "user.name", "Test User")
+        self._git("config", "user.email", "test@example.com")
+
+        (self.root / "sample.txt").write_text(
+            "original\n",
+            encoding="utf-8"
+        )
+
+        self._git("add", "sample.txt")
+        self._git("commit", "-m", "Initial commit")
+
+        self.workspace_patch = patch(
+            "tools.git_tools.get_workspace_root",
+            return_value=self.root
+        )
+        self.workspace_patch.start()
+
+    def tearDown(self):
+        self.workspace_patch.stop()
+        self.temp_dir.cleanup()
+
+    def _git(self, *arguments):
+        return subprocess.run(
+            ["git", *arguments],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=True
+        )
+
+    def test_git_add_modified_file(self):
+        (self.root / "sample.txt").write_text(
+            "modified\n",
+            encoding="utf-8"
+        )
+
+        result = git_add(["sample.txt"])
+
+        self.assertIn("successfully", result)
+        self.assertEqual(
+            self._git("diff", "--cached", "--name-only").stdout.strip(),
+            "sample.txt"
+        )
+
+    def test_git_add_new_file(self):
+        (self.root / "new.txt").write_text(
+            "new content\n",
+            encoding="utf-8"
+        )
+
+        result = git_add(["new.txt"])
+
+        self.assertIn("successfully", result)
+        self.assertEqual(
+            self._git("diff", "--cached", "--name-only").stdout.strip(),
+            "new.txt"
+        )
+
+    def test_git_add_deleted_file(self):
+        (self.root / "sample.txt").unlink()
+
+        result = git_add(["sample.txt"])
+
+        self.assertIn("successfully", result)
+        self.assertIn(
+            "sample.txt",
+            self._git("diff", "--cached", "--name-only").stdout
+        )
+
+    def test_git_add_multiple_files(self):
+        (self.root / "sample.txt").write_text(
+            "modified\n",
+            encoding="utf-8"
+        )
+        (self.root / "new.txt").write_text(
+            "new\n",
+            encoding="utf-8"
+        )
+
+        result = git_add(["sample.txt", "new.txt"])
+
+        self.assertIn("successfully", result)
+
+        staged = self._git(
+            "diff", "--cached", "--name-only"
+        ).stdout.splitlines()
+
+        self.assertEqual(
+            set(staged),
+            {"sample.txt", "new.txt"}
+        )
+
+    def test_git_add_rejects_empty_paths(self):
+        result = git_add([])
+
+        self.assertIn("Error:", result)
+        self.assertIn("non-empty list", result)
+
+    def test_git_add_rejects_parent_directory_path(self):
+        result = git_add(["../outside.txt"])
+
+        self.assertIn("Error:", result)
+        self.assertEqual(
+            self._git("diff", "--cached", "--name-only").stdout,
+            ""
+        )
+
+    def test_git_commit_creates_commit(self):
+        (self.root / "sample.txt").write_text(
+            "modified\n",
+            encoding="utf-8"
+        )
+        git_add(["sample.txt"])
+
+        result = git_commit("Update sample")
+
+        self.assertIn("Commit created successfully", result)
+        self.assertEqual(
+            self._git("log", "-1", "--pretty=%s").stdout.strip(),
+            "Update sample"
+        )
+
+    def test_git_commit_does_not_include_unstaged_changes(self):
+        (self.root / "sample.txt").write_text(
+            "staged\n",
+            encoding="utf-8"
+        )
+        git_add(["sample.txt"])
+
+        (self.root / "sample.txt").write_text(
+            "unstaged\n",
+            encoding="utf-8"
+        )
+
+        git_commit("Commit staged version")
+
+        committed_content = self._git(
+            "show", "HEAD:sample.txt"
+        ).stdout
+
+        self.assertEqual(committed_content, "staged\n")
+
+        working_content = (
+            self.root / "sample.txt"
+        ).read_text(encoding="utf-8")
+
+        self.assertEqual(working_content, "unstaged\n")
+
+    def test_git_commit_rejects_empty_message(self):
+        result = git_commit("   ")
+
+        self.assertIn("Error:", result)
+        self.assertEqual(
+            self._git("rev-parse", "HEAD").stdout.strip(),
+            self._git("rev-parse", "HEAD").stdout.strip()
+        )
+
+    def test_git_commit_without_staged_changes(self):
+        result = git_commit("Nothing to commit")
+
+        self.assertEqual(
+            result,
+            "No staged changes to commit."
+        )
+
+
 
 
 if __name__ == "__main__":

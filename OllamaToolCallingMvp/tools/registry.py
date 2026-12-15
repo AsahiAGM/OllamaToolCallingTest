@@ -2,7 +2,7 @@ from .definitions import ToolSpec
 from .request_reader import read_request, get_request_title
 from .file_reader import read_file_lines
 from .file_writer import insert_file_lines, delete_file_lines
-from .git_tools import git_diff
+from .git_tools import git_diff, git_add, git_commit
 
 
 TOOL_REGISTRY = {
@@ -150,7 +150,57 @@ TOOL_REGISTRY = {
             "additionalProperties": False
         },
         handler=git_diff
+    ),
+
+    "git_add": ToolSpec(
+        name="git_add",
+        description=(
+            "Stage the specified files or directories inside the "
+            "workspace. Supports new, modified, and deleted files. "
+            "Only the explicitly specified paths are staged."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "file_paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "minItems": 1,
+                    "description": (
+                        "Relative file or directory paths "
+                        "from the workspace root."
+                    )
+                }
+            },
+            "required": ["file_paths"],
+            "additionalProperties": False
+        },
+        handler=git_add
+    ),
+
+    "git_commit": ToolSpec(
+        name="git_commit",
+        description=(
+            "Create a Git commit from currently staged changes "
+            "inside the workspace. Unstaged changes are not included."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Commit message."
+                }
+            },
+            "required": ["message"],
+            "additionalProperties": False
+        },
+        handler=git_commit
     )
+
 }
 
 def get_tool_definitions() -> list[dict]:
