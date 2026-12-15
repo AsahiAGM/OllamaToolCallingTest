@@ -1,6 +1,7 @@
 from .definitions import ToolSpec
 from .request_reader import read_request, get_request_title
 from .file_reader import read_file_lines
+from .file_writer import insert_file_lines
 
 
 TOOL_REGISTRY = {
@@ -56,6 +57,45 @@ TOOL_REGISTRY = {
         },
         handler=read_file_lines
     ),
+
+    "insert_file_lines": ToolSpec(
+        name="insert_file_lines",
+        description=(
+            "Insert one or more lines of text immediately before the "
+            "specified 1-based line in a UTF-8 text file inside the workspace. "
+            "The position may be one greater than the current line count "
+            "to append at the end."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Relative path from the workspace root."
+                },
+                "insert_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "1-based insertion position; line_count + 1 "
+                        "appends at the end."
+                    )
+                },
+                "insert_text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Text to insert; may contain multiple lines."
+                }
+            },
+            "required": [
+                "file_path",
+                "insert_line",
+                "insert_text"
+            ],
+            "additionalProperties": False
+        },
+        handler=insert_file_lines
+    )
 }
 
 def get_tool_definitions() -> list[dict]:
