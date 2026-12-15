@@ -2,6 +2,7 @@ from .definitions import ToolSpec
 from .request_reader import read_request, get_request_title
 from .file_reader import read_file_lines
 from .file_writer import insert_file_lines
+from .file_writer import insert_file_lines, delete_file_lines
 
 
 TOOL_REGISTRY = {
@@ -95,6 +96,43 @@ TOOL_REGISTRY = {
             "additionalProperties": False
         },
         handler=insert_file_lines
+    ),
+
+    "delete_file_lines": ToolSpec(
+        name="delete_file_lines",
+        description=(
+            "Delete a specified inclusive range of lines from a UTF-8 "
+            "text file inside the workspace. Line numbers start at 1. "
+            "The operation is rejected if multiple newline styles "
+            "(LF, CRLF, or CR) are mixed in the file. Normalize the "
+            "file to a single newline style before retrying."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Relative path from the workspace root."
+                },
+                "start_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based first line to delete."
+                },
+                "end_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based last line to delete, inclusive."
+                }
+            },
+            "required": [
+                "file_path",
+                "start_line",
+                "end_line"
+            ],
+            "additionalProperties": False
+        },
+        handler=delete_file_lines
     )
 }
 

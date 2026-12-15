@@ -3,8 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from tools.file_writer import insert_file_lines
-
+from tools.file_writer import insert_file_lines, delete_file_lines
 
 class TestInsertFileLines(unittest.TestCase):
 
@@ -155,5 +154,274 @@ class TestInsertFileLines(unittest.TestCase):
                     insert_file_lines("sample.txt", 1, "bad\x00text")
 
 
+class TestDeleteFileLines(unittest.TestCase):
+
+    def _delete(
+        self,
+        root: Path,
+        initial: bytes,
+        start_line: int,
+        end_line: int
+    ) -> bytes:
+        target = root / "sample.txt"
+        target.write_bytes(initial)
+
+        with patch(
+            "tools.file_writer.resolve_workspace_file",
+            return_value=target
+        ):
+            delete_file_lines(
+                "sample.txt",
+                start_line,
+                end_line
+            )
+
+        return target.read_bytes()
+
+    def test_delete_first_line(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc\n",
+                1,
+                1
+            )
+        self.assertEqual(result, b"b\nc\n")
+
+    def test_delete_middle_line(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc\n",
+                2,
+                2
+            )
+        self.assertEqual(result, b"a\nc\n")
+
+    def test_delete_last_line(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc\n",
+                3,
+                3
+            )
+        self.assertEqual(result, b"a\nb\n")
+
+    def test_delete_multiple_lines(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc\nd\ne\n",
+                2,
+                4
+            )
+        self.assertEqual(result, b"a\ne\n")
+
+    def test_delete_all_lines(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = root / "sample.txt"
+            target.write_bytes(b"a\nb\n")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                delete_file_lines("sample.txt", 1, 2)
+
+            self.assertTrue(target.exists())
+            self.assertEqual(target.read_bytes(), b"")
+
+    def test_lf_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc\n",
+                2,
+                2
+            )
+        self.assertEqual(result, b"a\nc\n")
+        self.assertNotIn(b"\r\n", result)
+
+    def test_crlf_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\r\nb\r\nc\r\n",
+                2,
+                2
+            )
+        self.assertEqual(result, b"a\r\nc\r\n")
+
+    def test_trailing_newline_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc\n",
+                2,
+                2
+            )
+        self.assertTrue(result.endswith(b"\n"))
+
+    def test_missing_trailing_newline_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\nb\nc",
+                2,
+                2
+            )
+        self.assertEqual(result, b"a\nc")
+        self.assertFalse(result.endswith(b"\n"))
+
+    def test_blank_lines_are_counted(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._delete(
+                Path(temp_dir),
+                b"a\n\nb\n",
+                2,
+                2
+            )
+        self.assertEqual(result, b"a\nb\n")
+
+    def test_empty_file_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(ValueError):
+                    delete_file_lines("sample.txt", 1, 1)
+
+            self.assertEqual(target.read_bytes(), b"")
+
+    def test_missing_file(self):
+        with patch(
+            "tools.file_writer.resolve_workspace_file",
+            side_effect=FileNotFoundError
+        ):
+            with self.assertRaises(FileNotFoundError):
+                delete_file_lines("missing.txt", 1, 1)
+
+    def test_absolute_path_rejected_by_shared_resolver(self):
+        with patch(
+            "tools.file_writer.resolve_workspace_file",
+            side_effect=ValueError("Absolute paths are not allowed.")
+        ):
+            with self.assertRaises(ValueError):
+                delete_file_lines("C:/outside.txt", 1, 1)
+
+    def test_workspace_escape_rejected_by_shared_resolver(self):
+        with patch(
+            "tools.file_writer.resolve_workspace_file",
+            side_effect=ValueError("File path is outside the workspace.")
+        ):
+            with self.assertRaises(ValueError):
+                delete_file_lines("../outside.txt", 1, 1)
+
+    def test_invalid_start_line(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\n")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                for invalid in (0, -1, True, 1.5, "1"):
+                    with self.subTest(start_line=invalid):
+                        with self.assertRaises(ValueError):
+                            delete_file_lines(
+                                "sample.txt",
+                                invalid,
+                                1
+                            )
+
+    def test_invalid_end_line(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\n")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                for invalid in (0, -1, True, 1.5, "1"):
+                    with self.subTest(end_line=invalid):
+                        with self.assertRaises(ValueError):
+                            delete_file_lines(
+                                "sample.txt",
+                                1,
+                                invalid
+                            )
+
+                with self.assertRaises(ValueError):
+                    delete_file_lines("sample.txt", 2, 1)
+
+    def test_end_line_out_of_range(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\nb\n")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(ValueError):
+                    delete_file_lines("sample.txt", 1, 3)
+
+            self.assertEqual(target.read_bytes(), b"a\nb\n")
+
+    def test_invalid_utf8_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"\xff\xfe")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(ValueError):
+                    delete_file_lines("sample.txt", 1, 1)
+
+            self.assertEqual(target.read_bytes(), b"\xff\xfe")
+
+    def test_mixed_lf_and_crlf_is_rejected(self):
+        self._assert_mixed_newlines_rejected(b"a\nb\r\nc\n")
+
+    def test_mixed_lf_and_cr_is_rejected(self):
+        self._assert_mixed_newlines_rejected(b"a\nb\rc\n")
+
+    def test_mixed_crlf_and_cr_is_rejected(self):
+        self._assert_mixed_newlines_rejected(b"a\r\nb\rc\r\n")
+
+    def test_all_three_newline_types_are_rejected(self):
+        self._assert_mixed_newlines_rejected(b"a\nb\r\nc\rd\n")
+
+    def _assert_mixed_newlines_rejected(self, initial: bytes):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(initial)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "Mixed newline characters detected"
+                ):
+                    delete_file_lines("sample.txt", 1, 1)
+
+            self.assertEqual(target.read_bytes(), initial)
+
+
+
+
+# end
 if __name__ == "__main__":
     unittest.main()

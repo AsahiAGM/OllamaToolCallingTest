@@ -117,3 +117,103 @@ def insert_file_lines(
     return (
         f"Inserted text into {file_path} before line {insert_line}."
     )
+
+def delete_file_lines(
+    file_path: str,
+    start_line: int,
+    end_line: int
+) -> str:
+    if (
+        isinstance(start_line, bool)
+        or not isinstance(start_line, int)
+        or start_line < 1
+    ):
+        raise ValueError("start_line must be an integer greater than 0.")
+
+    if (
+        isinstance(end_line, bool)
+        or not isinstance(end_line, int)
+        or end_line < start_line
+    ):
+        raise ValueError("end_line must be >= start_line.")
+
+    target = resolve_workspace_file(file_path)
+
+    original_bytes = target.read_bytes()
+
+    try:
+        original_content = original_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            "Target file must contain valid UTF-8 text."
+        ) from error
+
+    # Detect all newline types.
+    newline_types = set(_NEWLINE_PATTERN.findall(original_content))
+
+    if len(newline_types) > 1:
+        detected = ", ".join(
+            repr(newline)
+            for newline in sorted(newline_types)
+        )
+        raise ValueError(
+            "Mixed newline characters detected "
+            f"({detected}). Normalize the file to a single "
+            "newline style (LF or CRLF) before deleting lines."
+        )
+
+    if not original_content:
+        raise ValueError("Cannot delete lines from an empty file.")
+
+    # Split into lines while retaining each original line terminator.
+    lines = []
+    position = 0
+
+    for match in _NEWLINE_PATTERN.finditer(original_content):
+        lines.append(original_content[position:match.end()])
+        position = match.end()
+
+    # Add the final line only when it contains text.
+    # A trailing newline does not create another logical line.
+    if position < len(original_content):
+        lines.append(original_content[position:])
+
+    line_count = len(lines)
+
+    if end_line > line_count:
+        raise ValueError(
+            f"Requested end_line {end_line}, "
+            f"but file has {line_count} lines."
+        )
+
+    # Delete the requested 1-based inclusive range.
+    remaining_lines = (
+        lines[:start_line - 1] + lines[end_line:]
+    )
+
+    updated_content = "".join(remaining_lines)
+
+    # Preserve the original trailing-newline convention.
+    original_has_trailing_newline = original_content.endswith(
+        ("\r\n", "\n", "\r")
+    )
+
+    if (
+        remaining_lines
+        and not original_has_trailing_newline
+        and updated_content.endswith(("\r\n", "\n", "\r"))
+    ):
+        updated_content = re.sub(
+            r"(\r\n|\n|\r)$",
+            "",
+            updated_content
+        )
+
+    _atomic_write(target, updated_content)
+
+    return (
+        f"Deleted lines {start_line}-{end_line} "
+        f"from {file_path}."
+    )
+
+
