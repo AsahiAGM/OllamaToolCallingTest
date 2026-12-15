@@ -1,8 +1,8 @@
 from .definitions import ToolSpec
 from .request_reader import read_request, get_request_title
 from .file_reader import read_file_lines
-from .file_writer import insert_file_lines
 from .file_writer import insert_file_lines, delete_file_lines
+from .git_tools import git_diff
 
 
 TOOL_REGISTRY = {
@@ -133,6 +133,23 @@ TOOL_REGISTRY = {
             "additionalProperties": False
         },
         handler=delete_file_lines
+    ),
+
+    "git_diff": ToolSpec(
+        name="git_diff",
+        description=(
+            "Show the unified diff between HEAD and the current "
+            "working state inside the workspace. Includes staged "
+            "changes, unstaged changes, deleted files, and the "
+            "contents of untracked files. This tool is read-only "
+            "and does not stage or commit changes."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False
+        },
+        handler=git_diff
     )
 }
 
