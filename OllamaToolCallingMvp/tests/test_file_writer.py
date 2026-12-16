@@ -10,7 +10,6 @@ from tools.file_writer import (
     replace_file_lines
 )
 
-
 class TestInsertFileLines(unittest.TestCase):
 
     def _insert(self, root: Path, initial: bytes, line: int, text: str) -> bytes:
@@ -208,6 +207,38 @@ class TestInsertFileLines(unittest.TestCase):
             self.assertEqual(
                 target.read_bytes(),
                 b"a\r\nnew\r\nb\r\nc\r\n"
+            )
+
+    def test_mixed_newlines_are_normalized_to_majority_cr(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\rb\nc\r")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                insert_file_lines("sample.txt", 2, "new")
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\rnew\rb\rc\r"
+            )
+
+    def test_cr_only_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\rb\r")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                insert_file_lines("sample.txt", 2, "new")
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\rnew\rb\r"
             )
 
     def test_tied_newline_counts_are_rejected_without_modification(self):
@@ -483,6 +514,35 @@ class TestDeleteFileLines(unittest.TestCase):
                 result
             )
 
+    def test_mixed_newlines_are_normalized_to_majority_cr(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\rb\nc\r")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                delete_file_lines("sample.txt", 2, 2)
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\rc\r"
+            )
+
+    def test_cr_only_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\rb\r")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                delete_file_lines("sample.txt", 2, 2)
+
+            self.assertEqual(target.read_bytes(), b"a\r")
+
     def test_tied_newline_counts_are_rejected_without_modification(self):
         with TemporaryDirectory() as temp_dir:
             target = Path(temp_dir) / "sample.txt"
@@ -752,6 +812,38 @@ class TestReplaceFileLines(unittest.TestCase):
             self.assertIn(
                 "Automatically normalized mixed newline styles to LF",
                 result
+            )
+
+    def test_mixed_newlines_are_normalized_to_majority_cr(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\rb\nc\r")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                replace_file_lines("sample.txt", 2, 2, "replacement")
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\rreplacement\rc\r"
+            )
+
+    def test_cr_only_is_preserved(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\rb\r")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                replace_file_lines("sample.txt", 2, 2, "replacement")
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\rreplacement\r"
             )
 
     def test_tied_newline_counts_are_rejected_without_modification(self):
