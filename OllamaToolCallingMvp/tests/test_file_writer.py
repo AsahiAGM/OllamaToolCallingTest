@@ -158,6 +158,50 @@ class TestInsertFileLines(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     insert_file_lines("sample.txt", 1, "bad\x00text")
 
+    def test_mixed_newline_styles_are_rejected_without_modification(self):
+        mixed_files = [
+            b"a\nb\r\nc\n",
+            b"a\nb\rc\n",
+            b"a\r\nb\rc\r\n",
+            b"a\nb\r\nc\rd\n"
+        ]
+
+        for initial in mixed_files:
+            with self.subTest(initial=initial):
+                with TemporaryDirectory() as temp_dir:
+                    target = Path(temp_dir) / "sample.txt"
+                    target.write_bytes(initial)
+
+                    with patch(
+                        "tools.file_writer.resolve_workspace_file",
+                        return_value=target
+                    ):
+                        with self.assertRaisesRegex(
+                            ValueError,
+                            "Mixed newline characters detected"
+                        ):
+                            insert_file_lines(
+                                "sample.txt",
+                                1,
+                                "replacement"
+                            )
+
+                    self.assertEqual(target.read_bytes(), initial)
+
+
+    def test_insert_into_empty_file_uses_lf(self):
+        with TemporaryDirectory() as temp_dir:
+            result = self._insert(
+                Path(temp_dir),
+                b"",
+                1,
+                "hello\nworld"
+            )
+
+        self.assertEqual(result, b"hello\nworld")
+        self.assertNotIn(b"\r\n", result)
+
+
 
 class TestDeleteFileLines(unittest.TestCase):
 
@@ -610,28 +654,36 @@ class TestReplaceFileLines(unittest.TestCase):
 
             self.assertEqual(target.read_bytes(), original)
 
-    def test_replace_rejects_mixed_newlines(self):
-        with TemporaryDirectory() as temp_dir:
-            target = Path(temp_dir) / "sample.txt"
-            original = b"alpha\nbeta\r\ngamma\n"
-            target.write_bytes(original)
+    def test_replace_rejects_all_mixed_newline_combinations(self):
+        mixed_files = [
+            b"alpha\nbeta\r\ngamma\n",
+            b"alpha\nbeta\rgamma\n",
+            b"alpha\r\nbeta\rgamma\r\n",
+            b"alpha\nbeta\r\ngamma\rd\n"
+        ]
 
-            with patch(
-                "tools.file_writer.resolve_workspace_file",
-                return_value=target
-            ):
-                with self.assertRaisesRegex(
-                    ValueError,
-                    "Mixed newline characters detected"
-                ):
-                    replace_file_lines(
-                        "sample.txt",
-                        2,
-                        2,
-                        "replacement"
-                    )
+        for original in mixed_files:
+            with self.subTest(original=original):
+                with TemporaryDirectory() as temp_dir:
+                    target = Path(temp_dir) / "sample.txt"
+                    target.write_bytes(original)
 
-            self.assertEqual(target.read_bytes(), original)
+                    with patch(
+                        "tools.file_writer.resolve_workspace_file",
+                        return_value=target
+                    ):
+                        with self.assertRaisesRegex(
+                            ValueError,
+                            "Mixed newline characters detected"
+                        ):
+                            replace_file_lines(
+                                "sample.txt",
+                                1,
+                                1,
+                                "replacement"
+                            )
+
+                    self.assertEqual(target.read_bytes(), original)
 
     def test_replace_rejects_invalid_utf8(self):
         with TemporaryDirectory() as temp_dir:
@@ -668,6 +720,15 @@ class TestReplaceFileLines(unittest.TestCase):
                     "replacement"
                 )
 
+    def test_replace_all_crlf_lines_preserves_crlf(self):
+        result = self._replace(
+            b"alpha\r\nbeta\r\n",
+            1,
+            2,
+            "one\ntwo"
+    )
+
+        self.assertEqual(result, b"one\r\ntwo")
 
 
 # end

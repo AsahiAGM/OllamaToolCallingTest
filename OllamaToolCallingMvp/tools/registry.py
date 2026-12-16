@@ -69,7 +69,9 @@ TOOL_REGISTRY = {
             "Insert one or more lines of text immediately before the "
             "specified 1-based line in a UTF-8 text file inside the workspace. "
             "The position may be one greater than the current line count "
-            "to append at the end."
+            "to append at the end. The operation is rejected if multiple "
+            "newline styles (LF, CRLF, or CR) are mixed in the file. "
+            "Empty files use LF as the default newline style."
         ),
         parameters={
             "type": "object",
@@ -146,8 +148,10 @@ TOOL_REGISTRY = {
             "Replace an inclusive range of lines in a UTF-8 text file "
             "inside the workspace. The operation deletes the specified "
             "range and inserts replacement text at the original start "
-            "line. If insertion fails after deletion, the original file "
-            "content is restored when possible."
+            "line. The original newline style is preserved. The operation "
+            "is rejected if multiple newline styles (LF, CRLF, or CR) "
+            "are mixed in the file. If insertion fails after deletion, "
+            "the original file content is restored when possible."
         ),
         parameters={
             "type": "object",

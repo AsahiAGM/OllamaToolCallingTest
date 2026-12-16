@@ -10,10 +10,23 @@ from .file_reader import resolve_workspace_file
 _NEWLINE_PATTERN = re.compile(r"\r\n|\n|\r")
 
 
-def _detect_newline(content: str) -> str:
-    match = _NEWLINE_PATTERN.search(content)
-    return match.group(0) if match else os.linesep
 
+def _detect_newline(content: str) -> str:
+    newline_types = set(_NEWLINE_PATTERN.findall(content))
+
+    if len(newline_types) > 1:
+        detected = ", ".join(
+            repr(newline)
+            for newline in sorted(newline_types)
+        )
+        raise ValueError(
+            "Mixed newline characters detected "
+            f"({detected}). Normalize the file to a single "
+            "newline style (LF, CRLF, or CR) before modifying it."
+        )
+
+    # Empty files use LF as the platform-independent default.
+    return next(iter(newline_types), "\n")
 
 def _normalize_insert_text(insert_text: str, newline: str) -> str:
     return _NEWLINE_PATTERN.sub(newline, insert_text)
@@ -52,7 +65,9 @@ def _atomic_write(target: Path, content: str) -> None:
 def insert_file_lines(
     file_path: str,
     insert_line: int,
-    insert_text: str
+    insert_text: str,
+    *,
+    _newline_override: str | None = None
 ) -> str:
     if (
         isinstance(insert_line, bool)
@@ -91,7 +106,11 @@ def insert_file_lines(
         )
 
     offset = sum(len(line) for line in lines[:insert_line - 1])
-    newline = _detect_newline(original_content)
+    newline = (
+        _newline_override
+        if _newline_override is not None
+        else _detect_newline(original_content)
+    )
     normalized_text = _normalize_insert_text(insert_text, newline)
 
     prefix = original_content[:offset]
@@ -149,18 +168,7 @@ def delete_file_lines(
         ) from error
 
     # Detect all newline types.
-    newline_types = set(_NEWLINE_PATTERN.findall(original_content))
-
-    if len(newline_types) > 1:
-        detected = ", ".join(
-            repr(newline)
-            for newline in sorted(newline_types)
-        )
-        raise ValueError(
-            "Mixed newline characters detected "
-            f"({detected}). Normalize the file to a single "
-            "newline style (LF or CRLF) before deleting lines."
-        )
+    _detect_newline(original_content)
 
     if not original_content:
         raise ValueError("Cannot delete lines from an empty file.")
@@ -241,17 +249,20 @@ def replace_file_lines(
             "Target file must contain valid UTF-8 text."
         ) from error
 
-    delete_result = delete_file_lines(
-        file_path,
-        start_line,
-        end_line
-    )
+    original_newline = _detect_newline(original_content)
 
     try:
+        delete_result = delete_file_lines(
+            file_path,
+            start_line,
+            end_line
+        )
+
         insert_result = insert_file_lines(
             file_path,
             start_line,
-            replace_text
+            replace_text,
+            _newline_override=original_newline
         )
 
     except Exception as operation_error:
@@ -273,5 +284,3 @@ def replace_file_lines(
         f"{delete_result}\n"
         f"{insert_result}"
     )
-
-
