@@ -12,12 +12,16 @@ MODEL = "qwen3.5:9b"
 MAX_TOOL_ROUNDS = 10
 
 
+
 def send_chat_request(messages, tools):
     payload = {
         "model": MODEL,
         "messages": messages,
         "tools": tools,
-        "stream": False
+        "stream": False,
+        "options": {
+            "num_ctx": 8192
+        }
     }
 
     request = Request(
@@ -31,6 +35,9 @@ def send_chat_request(messages, tools):
         response_data = json.loads(
             response.read().decode("utf-8")
         )
+
+    print("\n=== Raw Ollama Response ===")
+    print(json.dumps(response_data, indent=2, ensure_ascii=False))
 
     return response_data["message"]
 

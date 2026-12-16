@@ -1,6 +1,6 @@
 {
-  "id": 2,
-  "title": "Ollama file creation test",
+  "id": 4,
+  "title": "Refine project file listing",
   "type": "tool prompt",
-  "content": "Create a Python file at temporaryWorkspace/tc_test.py. The program must print exactly: hello world!! I'm ollama!!"
+  "content_file": "prompt.txt"
 }
