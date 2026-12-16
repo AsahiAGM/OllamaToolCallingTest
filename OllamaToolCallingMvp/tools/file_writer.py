@@ -441,18 +441,15 @@ def replace_file_lines(
         newline
     )
 
-    original_has_trailing_newline = original_content.endswith(
-        ("\r\n", "\n", "\r")
-    )
+    original_has_trailing_newline = original_content.endswith(("\r\n", "\n", "\r"))
 
-    if (
-        not original_has_trailing_newline
-        and updated_content.endswith(newline)
-    ):
+    if original_has_trailing_newline:
+        if updated_content and not updated_content.endswith(("\r\n", "\n", "\r")):
+            updated_content += newline
+    elif updated_content.endswith(newline):
         updated_content = updated_content[:-len(newline)]
 
     _atomic_write(target, updated_content)
-
 
     return (
         f"Replaced lines {start_line}-{end_line} "

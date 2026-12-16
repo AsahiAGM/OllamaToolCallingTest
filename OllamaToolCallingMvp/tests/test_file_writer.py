@@ -632,7 +632,16 @@ class TestReplaceFileLines(unittest.TestCase):
             2,
             "replacement"
         )
-        self.assertEqual(result, b"replacement")
+        self.assertEqual(result, b"replacement\n")
+
+    def test_replace_single_line_preserves_trailing_newline(self):
+        result = self._replace(
+            b"alpha\n",
+            1,
+            1,
+            "replacement"
+        )
+        self.assertEqual(result, b"replacement\n")
 
     def test_replace_with_multiple_lines(self):
         result = self._replace(
@@ -789,7 +798,7 @@ class TestReplaceFileLines(unittest.TestCase):
             "one\ntwo"
     )
 
-        self.assertEqual(result, b"one\r\ntwo")
+        self.assertEqual(result, b"one\r\ntwo\r\n")
 
     
     def test_mixed_newlines_are_normalized_before_replacement(self):
