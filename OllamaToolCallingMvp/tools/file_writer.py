@@ -18,9 +18,6 @@ _NEWLINE_NAMES = {
 }
 
 
-
-from pathlib import PureWindowsPath
-
 def create_file(file_path: str, content: str) -> str:
     """Create a new UTF-8 file inside the workspace without overwriting."""
 
@@ -251,7 +248,6 @@ def _read_utf8_file(target: Path) -> tuple[bytes, str]:
 
 
 def _normalization_result(
-    file_path: str,
     normalized: bool,
     newline: str
 ) -> str:
@@ -342,7 +338,7 @@ def insert_file_lines(
     return (
         f"Inserted text into {file_path} "
         f"before line {insert_line}."
-        f"{_normalization_result(file_path, normalization_performed, newline)}"
+        f"{_normalization_result(normalization_performed, newline)}"
     )
 
 
@@ -385,7 +381,7 @@ def delete_file_lines(
     return (
         f"Deleted lines {start_line}-{end_line} "
         f"from {file_path}."
-        f"{_normalization_result(file_path, normalization_performed, newline)}"
+        f"{_normalization_result(normalization_performed, newline)}"
     )
 
 
@@ -454,7 +450,7 @@ def replace_file_lines(
     return (
         f"Replaced lines {start_line}-{end_line} "
         f"in {file_path}."
-        f"{_normalization_result(file_path, normalization_performed, newline)}"
+        f"{_normalization_result(normalization_performed, newline)}"
     )
 
 
