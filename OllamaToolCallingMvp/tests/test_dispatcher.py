@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.dispatcher import execute_tool_call
+from tools.registry import TOOL_REGISTRY
 
 
 class TestExecuteToolCall(unittest.TestCase):
@@ -109,7 +110,23 @@ class TestExecuteToolCall(unittest.TestCase):
         with self.assertRaises(KeyError):
             execute_tool_call(tool_call)
 
+class TestToolSchema(unittest.TestCase):
 
+    def test_all_tools_use_object_parameters(self):
+        for spec in TOOL_REGISTRY.values():
+            with self.subTest(tool=spec.name):
+                self.assertEqual(
+                    spec.parameters.get("type"),
+                    "object"
+                )
+
+    def test_all_tools_reject_additional_properties(self):
+        for spec in TOOL_REGISTRY.values():
+            with self.subTest(tool=spec.name):
+                self.assertIs(
+                    spec.parameters.get("additionalProperties"),
+                    False
+                )
 
 if __name__ == "__main__":
     unittest.main()

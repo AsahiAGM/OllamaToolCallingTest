@@ -50,7 +50,8 @@ TOOL_REGISTRY = {
         description="Read the content field from the project's request.json file.",
         parameters={
             "type": "object",
-            "properties": {}
+            "properties": {},
+            "additionalProperties": False
         },
         handler=read_request
     ),
@@ -60,7 +61,8 @@ TOOL_REGISTRY = {
         description="Read the title field from the project's request.json file.",
         parameters={
             "type": "object",
-            "properties": {}
+            "properties": {},
+            "additionalProperties": False
         },
         handler=get_request_title
     ),
