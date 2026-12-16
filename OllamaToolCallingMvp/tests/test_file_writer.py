@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from tools.file_writer import (
+    create_file,
     insert_file_lines,
     delete_file_lines,
     replace_file_lines
@@ -729,6 +730,123 @@ class TestReplaceFileLines(unittest.TestCase):
     )
 
         self.assertEqual(result, b"one\r\ntwo")
+
+class TestCreateFile(unittest.TestCase):
+
+    def _create(self, root: Path, file_path: str, content: str) -> Path:
+        target = root / file_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+
+        with patch(
+            "tools.file_writer.get_workspace_root",
+            return_value=root
+        ):
+            create_file(file_path, content)
+
+        return target
+
+    def test_create_file(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = self._create(
+                root,
+                "temporaryWorkspace/tc_test.py",
+                'print("hello world!!")'
+            )
+
+            self.assertTrue(target.is_file())
+            self.assertEqual(
+                target.read_text(encoding="utf-8"),
+                'print("hello world!!")'
+            )
+
+    def test_existing_file_is_not_overwritten(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = root / "sample.py"
+            target.write_text("original", encoding="utf-8")
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(FileExistsError):
+                    create_file("sample.py", "replacement")
+
+            self.assertEqual(
+                target.read_text(encoding="utf-8"),
+                "original"
+            )
+
+    def test_absolute_path_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(ValueError):
+                    create_file(str(root / "sample.py"), "content")
+
+    def test_workspace_escape_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(ValueError):
+                    create_file("../outside.py", "content")
+
+    def test_missing_parent_directory_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(FileNotFoundError):
+                    create_file("missing/sample.py", "content")
+
+    def test_empty_content_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(ValueError):
+                    create_file("sample.py", "")
+
+    def test_nul_character_is_rejected(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(ValueError):
+                    create_file("sample.py", "bad\x00content")
+
+    def test_existing_directory_is_not_modified(self):
+        with TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = root / "sample.py"
+            target.mkdir()
+
+            with patch(
+                "tools.file_writer.get_workspace_root",
+                return_value=root
+            ):
+                with self.assertRaises(FileExistsError):
+                    create_file("sample.py", "content")
+
+            self.assertTrue(target.is_dir())
 
 
 # end

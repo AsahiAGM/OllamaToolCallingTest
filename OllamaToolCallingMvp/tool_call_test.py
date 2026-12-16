@@ -4,6 +4,7 @@ from urllib.request import Request, urlopen
 
 from tools.registry import get_tool_definitions
 from tools.tool_loop import run_tool_call_loop
+from tools.request_reader import read_request
 
 
 URL = "http://localhost:11434/api/chat"
@@ -38,7 +39,7 @@ def main():
     messages = [
         {
             "role": "user",
-            "content": "request.jsonのcontentとtitleを取得してください。read_requestとget_request_titleを両方使用してください。"
+            "content": read_request()
         }
     ]
 

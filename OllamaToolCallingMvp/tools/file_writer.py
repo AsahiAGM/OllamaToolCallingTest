@@ -4,10 +4,82 @@ import stat
 import tempfile
 from pathlib import Path
 
-from .file_reader import resolve_workspace_file
-
+from .file_reader import (
+    get_workspace_root,
+    resolve_workspace_file,
+)
 
 _NEWLINE_PATTERN = re.compile(r"\r\n|\n|\r")
+
+
+from pathlib import PureWindowsPath
+
+def create_file(file_path: str, content: str) -> str:
+    """Create a new UTF-8 file inside the workspace without overwriting."""
+
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise ValueError("file_path must be a non-empty string.")
+
+    if "\x00" in file_path:
+        raise ValueError("file_path must not contain NUL characters.")
+
+    relative_path = Path(file_path)
+    windows_path = PureWindowsPath(file_path)
+
+    if (
+        relative_path.is_absolute()
+        or windows_path.is_absolute()
+        or windows_path.drive
+        or file_path.startswith(("/", "\\"))
+    ):
+        raise ValueError("Absolute paths are not allowed.")
+
+    if not isinstance(content, str):
+        raise TypeError("content must be a string.")
+
+    if not content:
+        raise ValueError("content must not be empty.")
+
+    if "\x00" in content:
+        raise ValueError("content must not contain NUL characters.")
+
+    root = get_workspace_root()
+    candidate = root / relative_path
+    parent = candidate.parent.resolve(strict=True)
+
+    if not parent.is_dir():
+        raise NotADirectoryError(
+            f"Parent directory does not exist: {parent}"
+        )
+
+    if not parent.is_relative_to(root):
+        raise ValueError("File path is outside the workspace.")
+
+    target = parent / candidate.name
+
+    if target.name in ("", ".", ".."):
+        raise ValueError("Invalid file name.")
+
+    # Reject existing files, directories, and symlinks.
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f"File already exists: {file_path}")
+
+    # Exclusive creation prevents overwriting files created concurrently.
+    file = target.open("x", encoding="utf-8", newline="")
+
+    try:
+        with file:
+            file.write(content)
+
+    except Exception:
+        # Only remove the file if exclusive creation succeeded.
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        raise
+
+    return f"Created file: {file_path}"
 
 
 
@@ -284,3 +356,5 @@ def replace_file_lines(
         f"{delete_result}\n"
         f"{insert_result}"
     )
+
+

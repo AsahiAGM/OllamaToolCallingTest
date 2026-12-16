@@ -2,6 +2,7 @@ from .definitions import ToolSpec
 from .request_reader import read_request, get_request_title
 from .file_reader import read_file_lines
 from .file_writer import (
+    create_file,
     insert_file_lines,
     delete_file_lines,
     replace_file_lines
@@ -10,6 +11,40 @@ from .git_tools import git_diff, git_add, git_commit
 
 
 TOOL_REGISTRY = {
+    "create_file": ToolSpec(
+        name="create_file",
+        description=(
+            "Create a new UTF-8 text file inside the workspace. "
+            "The parent directory must already exist. "
+            "Existing files must never be overwritten. "
+            "Absolute paths and paths outside the workspace are rejected. "
+            "The content must be non-empty."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Relative path from the workspace root."
+                    )
+                },
+                "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Complete content of the new file."
+                }
+            },
+            "required": [
+                "file_path",
+                "content"
+            ],
+            "additionalProperties": False
+        },
+        handler=create_file
+    ),
+
     "read_request": ToolSpec(
         name="read_request",
         description="Read the content field from the project's request.json file.",
