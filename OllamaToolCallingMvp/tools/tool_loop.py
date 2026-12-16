@@ -1,7 +1,30 @@
 
+import logging
 from typing import Any, Callable
 
 from .dispatcher import execute_tool_call
+
+
+logger = logging.getLogger(__name__)
+
+
+def _get_tool_name(tool_call: Any) -> str:
+    """Return the Tool name safely, or 'unknown' for invalid data."""
+
+    if not isinstance(tool_call, dict):
+        return "unknown"
+
+    function = tool_call.get("function")
+
+    if not isinstance(function, dict):
+        return "unknown"
+
+    name = function.get("name")
+
+    if not isinstance(name, str) or not name:
+        return "unknown"
+
+    return name
 
 
 def run_tool_call_loop(
@@ -35,9 +58,25 @@ def run_tool_call_loop(
                 f"Maximum Tool Calling rounds ({max_tool_rounds}) exceeded."
             )
 
-        # Execute Tool Calls
+        # Execute Tool Calls individually
         for tool_call in tool_calls:
-            tool_message = execute_tool_call(tool_call)
+            try:
+                tool_message = execute_tool_call(tool_call)
+
+            except Exception:
+                logger.exception(
+                    "Unexpected error while executing Tool Call."
+                )
+
+                tool_message = {
+                    "role": "tool",
+                    "tool_name": _get_tool_name(tool_call),
+                    "content": (
+                        "Error: An unexpected internal error occurred "
+                        "while executing this tool. "
+                        "The error has been logged."
+                    )
+                }
 
             messages.append(tool_message)
             execution_log.append(
