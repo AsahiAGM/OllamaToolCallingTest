@@ -164,9 +164,8 @@ class TestGitDiff(unittest.TestCase):
                 "tools.git_tools.get_workspace_root",
                 return_value=root
             ):
-                result = git_diff()
-
-        self.assertIn("no valid HEAD", result)
+                with self.assertRaises(RuntimeError):
+                    git_diff()
 
     def test_workspace_without_git_repository(self):
         with TemporaryDirectory() as temp_dir:
@@ -176,9 +175,8 @@ class TestGitDiff(unittest.TestCase):
                 "tools.git_tools.get_workspace_root",
                 return_value=root
             ):
-                result = git_diff()
-
-        self.assertIn("Error:", result)
+                with self.assertRaises(RuntimeError):
+                    git_diff()
 
     def test_nested_workspace_excludes_parent_changes(self):
         nested = self.root / "workspace"
@@ -333,15 +331,13 @@ class TestGitAddAndCommit(unittest.TestCase):
         )
 
     def test_git_add_rejects_empty_paths(self):
-        result = git_add([])
-
-        self.assertIn("Error:", result)
-        self.assertIn("non-empty list", result)
+        with self.assertRaises(ValueError):
+            git_add([])
 
     def test_git_add_rejects_parent_directory_path(self):
-        result = git_add(["../outside.txt"])
+        with self.assertRaises(ValueError):
+            git_add(["../outside.txt"])
 
-        self.assertIn("Error:", result)
         self.assertEqual(
             self._git("diff", "--cached", "--name-only").stdout,
             ""
@@ -389,13 +385,14 @@ class TestGitAddAndCommit(unittest.TestCase):
         self.assertEqual(working_content, "unstaged\n")
 
     def test_git_commit_rejects_empty_message(self):
-        result = git_commit("   ")
+        before = self._git("rev-parse", "HEAD").stdout.strip()
 
-        self.assertIn("Error:", result)
-        self.assertEqual(
-            self._git("rev-parse", "HEAD").stdout.strip(),
-            self._git("rev-parse", "HEAD").stdout.strip()
-        )
+        with self.assertRaises(ValueError):
+            git_commit("   ")
+
+        after = self._git("rev-parse", "HEAD").stdout.strip()
+
+        self.assertEqual(before, after)
 
     def test_git_commit_without_staged_changes(self):
         result = git_commit("Nothing to commit")

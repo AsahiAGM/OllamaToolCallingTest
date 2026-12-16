@@ -152,5 +152,63 @@ class TestRunToolCallLoop(unittest.TestCase):
         mock_execute.assert_called_once()
 
 
+def test_tool_error_is_returned_to_next_chat_request(self):
+    messages = [{"role": "user", "content": "read a file"}]
+    tools = []
+
+    tool_call_response = {
+        "role": "assistant",
+        "tool_calls": [
+            {
+                "function": {
+                    "name": "read_file_lines",
+                    "arguments": {}
+                }
+            }
+        ]
+    }
+
+    final_message = {
+        "role": "assistant",
+        "content": "The file was not found."
+    }
+
+    tool_error = {
+        "role": "tool",
+        "tool_name": "read_file_lines",
+        "content": "Error: File not found."
+    }
+
+    request_histories = []
+    responses = iter([tool_call_response, final_message])
+
+    def capture_chat_request(current_messages, current_tools):
+        request_histories.append(list(current_messages))
+        return next(responses)
+
+    send_chat_request = Mock(side_effect=capture_chat_request)
+
+    with patch(
+        "tools.tool_loop.execute_tool_call",
+        return_value=tool_error
+    ):
+        result, execution_log = run_tool_call_loop(
+            messages,
+            tools,
+            send_chat_request
+        )
+
+    self.assertEqual(result, final_message)
+    self.assertEqual(len(execution_log), 1)
+    self.assertEqual(send_chat_request.call_count, 2)
+
+    second_request_messages = request_histories[1]
+
+    self.assertEqual(
+        second_request_messages[-1],
+        tool_error
+    )
+
+
 if __name__ == "__main__":
     unittest.main()

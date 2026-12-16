@@ -73,6 +73,43 @@ class TestExecuteToolCall(unittest.TestCase):
         with self.assertRaises(TypeError):
             execute_tool_call(tool_call)
 
+    
+    @patch("tools.dispatcher.TOOL_REGISTRY")
+    def test_handler_execution_error_returns_tool_error(self, mock_registry):
+        mock_spec = mock_registry.get.return_value
+        mock_spec.handler.side_effect = ValueError("File not found.")
+
+        tool_call = {
+            "function": {
+                "name": "test_tool",
+                "arguments": {}
+            }
+        }
+
+        result = execute_tool_call(tool_call)
+
+        self.assertEqual(result, {
+            "role": "tool",
+            "tool_name": "test_tool",
+            "content": "Error: File not found."
+        })
+
+    @patch("tools.dispatcher.TOOL_REGISTRY")
+    def test_unexpected_handler_error_is_propagated(self, mock_registry):
+        mock_spec = mock_registry.get.return_value
+        mock_spec.handler.side_effect = KeyError("unexpected")
+
+        tool_call = {
+            "function": {
+                "name": "test_tool",
+                "arguments": {}
+            }
+        }
+
+        with self.assertRaises(KeyError):
+            execute_tool_call(tool_call)
+
+
 
 if __name__ == "__main__":
     unittest.main()

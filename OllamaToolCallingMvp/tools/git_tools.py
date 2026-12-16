@@ -132,28 +132,24 @@ def git_diff() -> str:
         workspace_root = get_workspace_root().resolve(strict=True)
 
         if not workspace_root.is_dir():
-            return "Error: Workspace root is not a directory."
+            raise ValueError("Workspace root is not a directory.")
 
         git_root = _get_git_root(workspace_root)
 
-        # The workspace must be inside the Git repository.
         if not workspace_root.is_relative_to(git_root):
-            return "Error: Workspace root is outside the Git repository."
+            raise ValueError("Workspace root is outside the Git repository.")
 
-        # Verify that HEAD exists before requesting the diff.
         head_result = _run_git(
             ["rev-parse", "--verify", "HEAD"],
             workspace_root
         )
 
         if head_result.returncode != 0:
-            return (
-                "Error: Git repository has no valid HEAD commit. "
+            raise RuntimeError(
+                "Git repository has no valid HEAD commit. "
                 "Create an initial commit before requesting a diff."
             )
 
-        # Running from the workspace with "." limits the diff to
-        # the workspace, including when it is a nested directory.
         diff_result = _run_git(
             [
                 "diff",
@@ -168,8 +164,8 @@ def git_diff() -> str:
         )
 
         if diff_result.returncode != 0:
-            return (
-                "Error: git diff failed. "
+            raise RuntimeError(
+                "git diff failed. "
                 f"{diff_result.stderr.strip()}"
             )
 
@@ -196,18 +192,14 @@ def git_diff() -> str:
 
         return _truncate_output(output)
 
-    except FileNotFoundError:
-        return "Error: Git executable was not found."
+    except FileNotFoundError as error:
+        raise RuntimeError("Git executable was not found.") from error
 
-    except subprocess.TimeoutExpired:
-        return (
-            "Error: Git command timed out "
-            f"after {GIT_TIMEOUT_SECONDS} seconds."
-        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Git command timed out after {GIT_TIMEOUT_SECONDS} seconds."
+        ) from error
 
-    except (OSError, RuntimeError, ValueError) as error:
-        return f"Error: {error}"
-    
 def _get_valid_git_workspace() -> Path:
     workspace_root = get_workspace_root().resolve(strict=True)
 
@@ -270,34 +262,28 @@ def git_add(file_paths: list[str]) -> str:
         )
 
         if result.returncode != 0:
-            return (
-                "Error: git add failed. "
+            raise RuntimeError(
+                "git add failed. "
                 f"{result.stderr.strip()}"
             )
 
-        return (
-            f"Staged {len(file_paths)} path(s) successfully."
-        )
+        return f"Staged {len(file_paths)} path(s) successfully."
 
-    except FileNotFoundError:
-        return "Error: Git executable was not found."
+    except FileNotFoundError as error:
+        raise RuntimeError("Git executable was not found.") from error
 
-    except subprocess.TimeoutExpired:
-        return (
-            "Error: Git command timed out "
-            f"after {GIT_TIMEOUT_SECONDS} seconds."
-        )
-
-    except (OSError, RuntimeError, ValueError) as error:
-        return f"Error: {error}"
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Git command timed out after {GIT_TIMEOUT_SECONDS} seconds."
+        ) from error
 
 
 def git_commit(message: str) -> str:
     if not isinstance(message, str) or not message.strip():
-        return "Error: Commit message must not be empty."
+        raise ValueError("Commit message must not be empty.")
 
     if "\x00" in message:
-        return "Error: Commit message must not contain NUL characters."
+        raise ValueError("Commit message must not contain NUL characters.")
 
     try:
         workspace_root = _get_valid_git_workspace()
@@ -311,8 +297,8 @@ def git_commit(message: str) -> str:
             return "No staged changes to commit."
 
         if staged_result.returncode != 1:
-            return (
-                "Error: Failed to inspect staged changes. "
+            raise RuntimeError(
+                "Failed to inspect staged changes. "
                 f"{staged_result.stderr.strip()}"
             )
 
@@ -322,8 +308,8 @@ def git_commit(message: str) -> str:
         )
 
         if commit_result.returncode != 0:
-            return (
-                "Error: git commit failed. "
+            raise RuntimeError(
+                "git commit failed. "
                 f"{commit_result.stderr.strip()}"
             )
 
@@ -333,7 +319,7 @@ def git_commit(message: str) -> str:
         )
 
         if head_result.returncode != 0:
-            return (
+            raise RuntimeError(
                 "Commit succeeded, but failed to retrieve "
                 "the commit hash."
             )
@@ -345,14 +331,10 @@ def git_commit(message: str) -> str:
             f"{commit_result.stdout.strip()}"
         )
 
-    except FileNotFoundError:
-        return "Error: Git executable was not found."
+    except FileNotFoundError as error:
+        raise RuntimeError("Git executable was not found.") from error
 
-    except subprocess.TimeoutExpired:
-        return (
-            "Error: Git command timed out "
-            f"after {GIT_TIMEOUT_SECONDS} seconds."
-        )
-
-    except (OSError, RuntimeError, ValueError) as error:
-        return f"Error: {error}"
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Git command timed out after {GIT_TIMEOUT_SECONDS} seconds."
+        ) from error
