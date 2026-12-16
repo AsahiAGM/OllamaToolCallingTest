@@ -449,7 +449,7 @@ def replace_file_lines(
     elif updated_content.endswith(newline):
         updated_content = updated_content[:-len(newline)]
 
-        _atomic_write(target, updated_content)
+    _atomic_write(target, updated_content)
 
     return (
         f"Replaced lines {start_line}-{end_line} "
