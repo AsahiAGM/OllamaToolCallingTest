@@ -34,7 +34,7 @@ def run_tool_call_loop(
         [list[dict[str, Any]], list[dict[str, Any]]],
         dict[str, Any]
     ],
-    max_tool_rounds: int = 10
+    max_tool_rounds: int = 15
 ) -> tuple[dict[str, Any], list[tuple[int, dict[str, str]]]]:
 
     execution_log = []

@@ -9,7 +9,7 @@ from tools.request_reader import read_request
 
 URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3.5:9b"
-MAX_TOOL_ROUNDS = 10
+MAX_TOOL_ROUNDS = 15
 
 
 
