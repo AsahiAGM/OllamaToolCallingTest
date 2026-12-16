@@ -1,7 +1,11 @@
 from .definitions import ToolSpec
 from .request_reader import read_request, get_request_title
 from .file_reader import read_file_lines
-from .file_writer import insert_file_lines, delete_file_lines
+from .file_writer import (
+    insert_file_lines,
+    delete_file_lines,
+    replace_file_lines
+)
 from .git_tools import git_diff, git_add, git_commit
 
 
@@ -133,6 +137,48 @@ TOOL_REGISTRY = {
             "additionalProperties": False
         },
         handler=delete_file_lines
+    ),
+
+
+    "replace_file_lines": ToolSpec(
+        name="replace_file_lines",
+        description=(
+            "Replace an inclusive range of lines in a UTF-8 text file "
+            "inside the workspace. The operation deletes the specified "
+            "range and inserts replacement text at the original start "
+            "line. If insertion fails after deletion, the original file "
+            "content is restored when possible."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "file_path": {
+                    "type": "string",
+                    "description": "Relative path from the workspace root."
+                },
+                "start_line": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "end_line": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "replace_text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Replacement text; may contain multiple lines."
+                }
+            },
+            "required": [
+                "file_path",
+                "start_line",
+                "end_line",
+                "replace_text"
+            ],
+            "additionalProperties": False
+        },
+        handler=replace_file_lines
     ),
 
     "git_diff": ToolSpec(

@@ -3,7 +3,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from tools.file_writer import insert_file_lines, delete_file_lines
+from tools.file_writer import (
+    insert_file_lines,
+    delete_file_lines,
+    replace_file_lines
+)
+
 
 class TestInsertFileLines(unittest.TestCase):
 
@@ -419,6 +424,249 @@ class TestDeleteFileLines(unittest.TestCase):
 
             self.assertEqual(target.read_bytes(), initial)
 
+
+class TestReplaceFileLines(unittest.TestCase):
+
+    def _replace(
+        self,
+        initial: bytes,
+        start_line: int,
+        end_line: int,
+        replace_text: str
+    ) -> bytes:
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(initial)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                replace_file_lines(
+                    "sample.txt",
+                    start_line,
+                    end_line,
+                    replace_text
+                )
+
+            return target.read_bytes()
+
+    def test_replace_single_line(self):
+        result = self._replace(
+            b"alpha\nbeta\ngamma\n",
+            2,
+            2,
+            "new"
+        )
+        self.assertEqual(result, b"alpha\nnew\ngamma\n")
+
+    def test_replace_multiple_lines(self):
+        result = self._replace(
+            b"alpha\nbeta\ngamma\ndelta\n",
+            2,
+            3,
+            "new_beta\nnew_gamma"
+        )
+        self.assertEqual(
+            result,
+            b"alpha\nnew_beta\nnew_gamma\ndelta\n"
+        )
+
+    def test_replace_first_line(self):
+        result = self._replace(
+            b"alpha\nbeta\n",
+            1,
+            1,
+            "new"
+        )
+        self.assertEqual(result, b"new\nbeta\n")
+
+    def test_replace_last_line(self):
+        result = self._replace(
+            b"alpha\nbeta\n",
+            2,
+            2,
+            "new"
+        )
+        self.assertEqual(result, b"alpha\nnew\n")
+
+    def test_replace_all_lines(self):
+        result = self._replace(
+            b"alpha\nbeta\n",
+            1,
+            2,
+            "replacement"
+        )
+        self.assertEqual(result, b"replacement")
+
+    def test_replace_with_multiple_lines(self):
+        result = self._replace(
+            b"alpha\nbeta\n",
+            1,
+            1,
+            "one\ntwo\nthree"
+        )
+        self.assertEqual(
+            result,
+            b"one\ntwo\nthree\nbeta\n"
+        )
+
+    def test_replace_crlf_file(self):
+        result = self._replace(
+            b"alpha\r\nbeta\r\ngamma\r\n",
+            2,
+            2,
+            "new"
+        )
+        self.assertEqual(
+            result,
+            b"alpha\r\nnew\r\ngamma\r\n"
+        )
+
+    def test_replace_rejects_empty_text(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"alpha\nbeta\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(ValueError):
+                    replace_file_lines(
+                        "sample.txt", 1, 1, ""
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_rejects_invalid_range(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"alpha\nbeta\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(ValueError):
+                    replace_file_lines(
+                        "sample.txt", 2, 1, "new"
+                    )
+
+                with self.assertRaises(ValueError):
+                    replace_file_lines(
+                        "sample.txt", 1, 3, "new"
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_rejects_invalid_text(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"alpha\nbeta\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(TypeError):
+                    replace_file_lines(
+                        "sample.txt", 1, 1, 123
+                    )
+
+                with self.assertRaises(ValueError):
+                    replace_file_lines(
+                        "sample.txt", 1, 1, "bad\x00text"
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_rolls_back_when_insert_fails(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"alpha\nbeta\ngamma\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ), patch(
+                "tools.file_writer.insert_file_lines",
+                side_effect=OSError("Simulated insertion failure")
+            ):
+                with self.assertRaisesRegex(
+                    OSError,
+                    "Simulated insertion failure"
+                ):
+                    replace_file_lines(
+                        "sample.txt",
+                        2,
+                        2,
+                        "replacement"
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_rejects_mixed_newlines(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"alpha\nbeta\r\ngamma\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "Mixed newline characters detected"
+                ):
+                    replace_file_lines(
+                        "sample.txt",
+                        2,
+                        2,
+                        "replacement"
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_rejects_invalid_utf8(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"\xff\xfe"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaises(ValueError):
+                    replace_file_lines(
+                        "sample.txt",
+                        1,
+                        1,
+                        "replacement"
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_rejects_workspace_escape(self):
+        with patch(
+            "tools.file_writer.resolve_workspace_file",
+            side_effect=ValueError(
+                "File path is outside the workspace."
+            )
+        ):
+            with self.assertRaises(ValueError):
+                replace_file_lines(
+                    "../outside.txt",
+                    1,
+                    1,
+                    "replacement"
+                )
 
 
 

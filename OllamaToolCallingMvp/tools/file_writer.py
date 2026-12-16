@@ -216,4 +216,62 @@ def delete_file_lines(
         f"from {file_path}."
     )
 
+def replace_file_lines(
+    file_path: str,
+    start_line: int,
+    end_line: int,
+    replace_text: str
+) -> str:
+    if not isinstance(replace_text, str):
+        raise TypeError("replace_text must be a string.")
+
+    if not replace_text:
+        raise ValueError("replace_text must not be empty.")
+
+    if "\x00" in replace_text:
+        raise ValueError("replace_text must not contain NUL characters.")
+
+    target = resolve_workspace_file(file_path)
+    original_bytes = target.read_bytes()
+
+    try:
+        original_content = original_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            "Target file must contain valid UTF-8 text."
+        ) from error
+
+    delete_result = delete_file_lines(
+        file_path,
+        start_line,
+        end_line
+    )
+
+    try:
+        insert_result = insert_file_lines(
+            file_path,
+            start_line,
+            replace_text
+        )
+
+    except Exception as operation_error:
+        try:
+            _atomic_write(target, original_content)
+        except Exception as rollback_error:
+            raise RuntimeError(
+                "Replace operation failed, and restoring the "
+                "original file also failed. "
+                f"Operation error: {operation_error}. "
+                f"Rollback error: {rollback_error}."
+            ) from rollback_error
+
+        raise
+
+    return (
+        f"Replaced lines {start_line}-{end_line} "
+        f"in {file_path}.\n"
+        f"{delete_result}\n"
+        f"{insert_result}"
+    )
+
 
