@@ -1,6 +1,6 @@
-
 import os
 from pathlib import Path, PureWindowsPath
+from typing import Optional
 
 
 def get_workspace_root() -> Path:
@@ -58,7 +58,7 @@ def resolve_workspace_file(file_path: str) -> Path:
 def read_file_lines(
     file_path: str,
     start_line: int,
-    end_line: int
+    end_line: Optional[int] = None
 ) -> str:
 
     if (
@@ -68,28 +68,31 @@ def read_file_lines(
     ):
         raise ValueError("start_line must be an integer greater than 0.")
 
-    if (
-        isinstance(end_line, bool)
-        or not isinstance(end_line, int)
-        or end_line < start_line
-    ):
-        raise ValueError("end_line must be >= start_line.")
+    if end_line is not None:
+        if (
+            isinstance(end_line, bool)
+            or not isinstance(end_line, int)
+            or end_line < start_line
+        ):
+            raise ValueError("end_line must be >= start_line.")
 
     target = resolve_workspace_file(file_path)
     content = target.read_text(encoding="utf-8")
     lines = content.splitlines()
 
-    if end_line > len(lines):
-        raise ValueError(
-            f"Requested line {end_line}, but file has {len(lines)} lines."
-        )
+    total_lines = len(lines)
 
-    selected_lines = lines[start_line - 1:end_line]
+    if end_line is not None:
+        if end_line > total_lines:
+            raise ValueError(
+                f"Requested line {end_line}, but file has {total_lines} lines."
+            )
 
-    return "\n".join(
+        selected_lines = lines[start_line - 1:end_line]
+    else:
+        selected_lines = lines[start_line - 1:]
+
+    return f"Total lines: {total_lines}\n" + "\n".join(
         f"{line_number}: {line}"
-        for line_number, line in enumerate(
-            selected_lines,
-            start=start_line
-        )
+        for line_number, line in enumerate(selected_lines, start=start_line)
     )
