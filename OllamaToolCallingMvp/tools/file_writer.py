@@ -1,8 +1,9 @@
+
 import os
 import re
 import stat
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .file_reader import (
     get_workspace_root,
@@ -10,6 +11,12 @@ from .file_reader import (
 )
 
 _NEWLINE_PATTERN = re.compile(r"\r\n|\n|\r")
+_NEWLINE_NAMES = {
+    "\n": "LF",
+    "\r\n": "CRLF",
+    "\r": "CR",
+}
+
 
 
 from pathlib import PureWindowsPath
@@ -82,26 +89,180 @@ def create_file(file_path: str, content: str) -> str:
     return f"Created file: {file_path}"
 
 
+def _analyze_and_normalize_newlines(
+    content: str
+) -> tuple[str, str, bool]:
+    """
+    Select the dominant newline style and normalize mixed content.
 
-def _detect_newline(content: str) -> str:
-    newline_types = set(_NEWLINE_PATTERN.findall(content))
+    Returns:
+        (selected_newline, normalized_content, normalization_performed)
 
-    if len(newline_types) > 1:
-        detected = ", ".join(
-            repr(newline)
-            for newline in sorted(newline_types)
+    Raises:
+        ValueError: If multiple newline styles are tied for the highest count.
+    """
+    matches = _NEWLINE_PATTERN.findall(content)
+
+    counts = {
+        "\n": matches.count("\n"),
+        "\r\n": matches.count("\r\n"),
+        "\r": matches.count("\r"),
+    }
+
+    used_styles = [
+        newline
+        for newline, count in counts.items()
+        if count > 0
+    ]
+
+    if not used_styles:
+        return "\n", content, False
+
+    if len(used_styles) == 1:
+        return used_styles[0], content, False
+
+    highest_count = max(counts.values())
+
+    winners = [
+        newline
+        for newline, count in counts.items()
+        if count == highest_count
+    ]
+
+    if len(winners) != 1:
+        count_description = ", ".join(
+            f"{_NEWLINE_NAMES[newline]}={counts[newline]}"
+            for newline in counts
+            if counts[newline] > 0
         )
         raise ValueError(
-            "Mixed newline characters detected "
-            f"({detected}). Normalize the file to a single "
-            "newline style (LF, CRLF, or CR) before modifying it."
+            "Cannot normalize mixed newline styles because "
+            f"the highest counts are tied ({count_description}). "
+            "The original file was not modified."
         )
 
-    # Empty files use LF as the platform-independent default.
-    return next(iter(newline_types), "\n")
+    selected_newline = winners[0]
+    normalized_content = _NEWLINE_PATTERN.sub(
+        selected_newline,
+        content
+    )
 
-def _normalize_insert_text(insert_text: str, newline: str) -> str:
+    return selected_newline, normalized_content, True
+
+
+def _normalize_insert_text(
+    insert_text: str,
+    newline: str
+) -> str:
     return _NEWLINE_PATTERN.sub(newline, insert_text)
+
+
+def _split_lines_keepends(content: str) -> list[str]:
+    """Split only on CRLF, LF, and CR while preserving terminators."""
+    lines = []
+    position = 0
+
+    for match in _NEWLINE_PATTERN.finditer(content):
+        lines.append(content[position:match.end()])
+        position = match.end()
+
+    if position < len(content):
+        lines.append(content[position:])
+
+    return lines
+
+
+def _insert_text_into_content(
+    content: str,
+    insert_line: int,
+    insert_text: str,
+    newline: str
+) -> str:
+    """Insert text into an already normalized content string."""
+    lines = _split_lines_keepends(content)
+
+    if insert_line > len(lines) + 1:
+        raise ValueError(
+            f"insert_line must be <= {len(lines) + 1} "
+            f"for a file with {len(lines)} lines."
+        )
+
+    offset = sum(
+        len(line)
+        for line in lines[:insert_line - 1]
+    )
+
+    normalized_text = _normalize_insert_text(
+        insert_text,
+        newline
+    )
+
+    prefix = content[:offset]
+    suffix = content[offset:]
+
+    if prefix and not prefix.endswith(("\n", "\r")):
+        normalized_text = newline + normalized_text
+
+    if suffix and not normalized_text.endswith(("\n", "\r")):
+        normalized_text += newline
+    elif (
+        not suffix
+        and content.endswith(("\n", "\r"))
+        and not normalized_text.endswith(("\n", "\r"))
+    ):
+        normalized_text += newline
+
+    return prefix + normalized_text + suffix
+
+
+def _validate_line_range(
+    start_line: int,
+    end_line: int
+) -> None:
+    if (
+        isinstance(start_line, bool)
+        or not isinstance(start_line, int)
+        or start_line < 1
+    ):
+        raise ValueError(
+            "start_line must be an integer greater than 0."
+        )
+
+    if (
+        isinstance(end_line, bool)
+        or not isinstance(end_line, int)
+        or end_line < start_line
+    ):
+        raise ValueError("end_line must be >= start_line.")
+
+
+def _read_utf8_file(target: Path) -> tuple[bytes, str]:
+    """Read original bytes and decode without newline conversion."""
+    original_bytes = target.read_bytes()
+
+    try:
+        content = original_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            "Target file must contain valid UTF-8 text."
+        ) from error
+
+    return original_bytes, content
+
+
+def _normalization_result(
+    file_path: str,
+    normalized: bool,
+    newline: str
+) -> str:
+    if not normalized:
+        return ""
+
+    return (
+        f" Automatically normalized mixed newline styles "
+        f"to {_NEWLINE_NAMES[newline]}."
+    )
+
 
 
 def _atomic_write(target: Path, content: str) -> None:
@@ -134,19 +295,20 @@ def _atomic_write(target: Path, content: str) -> None:
                 pass
 
 
+
 def insert_file_lines(
     file_path: str,
     insert_line: int,
-    insert_text: str,
-    *,
-    _newline_override: str | None = None
+    insert_text: str
 ) -> str:
     if (
         isinstance(insert_line, bool)
         or not isinstance(insert_line, int)
         or insert_line < 1
     ):
-        raise ValueError("insert_line must be an integer greater than 0.")
+        raise ValueError(
+            "insert_line must be an integer greater than 0."
+        )
 
     if not isinstance(insert_text, str):
         raise TypeError("insert_text must be a string.")
@@ -155,109 +317,55 @@ def insert_file_lines(
         raise ValueError("insert_text must not be empty.")
 
     if "\x00" in insert_text:
-        raise ValueError("insert_text must not contain NUL characters.")
-
-    target = resolve_workspace_file(file_path)
-
-    # Read bytes to avoid universal-newline conversion (e.g. CRLF -> LF).
-    original_bytes = target.read_bytes()
-    try:
-        original_content = original_bytes.decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise ValueError("Target file must contain valid UTF-8 text.") from error
-
-    # keepends=True preserves each existing line terminator.
-    lines = original_content.splitlines(keepends=True)
-
-    # An empty file has zero lines. A trailing newline does not create
-    # an additional logical line.
-    if insert_line > len(lines) + 1:
         raise ValueError(
-            f"insert_line must be <= {len(lines) + 1} "
-            f"for a file with {len(lines)} lines."
+            "insert_text must not contain NUL characters."
         )
 
-    offset = sum(len(line) for line in lines[:insert_line - 1])
-    newline = (
-        _newline_override
-        if _newline_override is not None
-        else _detect_newline(original_content)
+    target = resolve_workspace_file(file_path)
+    _, original_content = _read_utf8_file(target)
+
+    newline, normalized_content, normalization_performed = (
+        _analyze_and_normalize_newlines(original_content)
     )
-    normalized_text = _normalize_insert_text(insert_text, newline)
 
-    prefix = original_content[:offset]
-    suffix = original_content[offset:]
+    updated_content = _insert_text_into_content(
+        normalized_content,
+        insert_line,
+        insert_text,
+        newline
+    )
 
-    # Separate the inserted block from adjacent existing text when needed.
-    if prefix and not prefix.endswith(("\n", "\r")):
-        normalized_text = newline + normalized_text
-
-    if suffix and not normalized_text.endswith(("\n", "\r")):
-        normalized_text += newline
-    elif (
-        not suffix
-        and original_content.endswith(("\n", "\r"))
-        and not normalized_text.endswith(("\n", "\r"))
-    ):
-        # Preserve the existing trailing-newline convention when appending.
-        normalized_text += newline
-
-    updated_content = prefix + normalized_text + suffix
+    # A single atomic write means validation or editing failures
+    # leave the original bytes untouched.
     _atomic_write(target, updated_content)
 
     return (
-        f"Inserted text into {file_path} before line {insert_line}."
+        f"Inserted text into {file_path} "
+        f"before line {insert_line}."
+        f"{_normalization_result(file_path, normalization_performed, newline)}"
     )
+
 
 def delete_file_lines(
     file_path: str,
     start_line: int,
     end_line: int
 ) -> str:
-    if (
-        isinstance(start_line, bool)
-        or not isinstance(start_line, int)
-        or start_line < 1
-    ):
-        raise ValueError("start_line must be an integer greater than 0.")
-
-    if (
-        isinstance(end_line, bool)
-        or not isinstance(end_line, int)
-        or end_line < start_line
-    ):
-        raise ValueError("end_line must be >= start_line.")
+    _validate_line_range(start_line, end_line)
 
     target = resolve_workspace_file(file_path)
-
-    original_bytes = target.read_bytes()
-
-    try:
-        original_content = original_bytes.decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise ValueError(
-            "Target file must contain valid UTF-8 text."
-        ) from error
-
-    # Detect all newline types.
-    _detect_newline(original_content)
+    _, original_content = _read_utf8_file(target)
 
     if not original_content:
-        raise ValueError("Cannot delete lines from an empty file.")
+        raise ValueError(
+            "Cannot delete lines from an empty file."
+        )
 
-    # Split into lines while retaining each original line terminator.
-    lines = []
-    position = 0
+    newline, normalized_content, normalization_performed = (
+        _analyze_and_normalize_newlines(original_content)
+    )
 
-    for match in _NEWLINE_PATTERN.finditer(original_content):
-        lines.append(original_content[position:match.end()])
-        position = match.end()
-
-    # Add the final line only when it contains text.
-    # A trailing newline does not create another logical line.
-    if position < len(original_content):
-        lines.append(original_content[position:])
-
+    lines = _split_lines_keepends(normalized_content)
     line_count = len(lines)
 
     if end_line > line_count:
@@ -266,35 +374,20 @@ def delete_file_lines(
             f"but file has {line_count} lines."
         )
 
-    # Delete the requested 1-based inclusive range.
     remaining_lines = (
         lines[:start_line - 1] + lines[end_line:]
     )
 
     updated_content = "".join(remaining_lines)
 
-    # Preserve the original trailing-newline convention.
-    original_has_trailing_newline = original_content.endswith(
-        ("\r\n", "\n", "\r")
-    )
-
-    if (
-        remaining_lines
-        and not original_has_trailing_newline
-        and updated_content.endswith(("\r\n", "\n", "\r"))
-    ):
-        updated_content = re.sub(
-            r"(\r\n|\n|\r)$",
-            "",
-            updated_content
-        )
-
     _atomic_write(target, updated_content)
 
     return (
         f"Deleted lines {start_line}-{end_line} "
         f"from {file_path}."
+        f"{_normalization_result(file_path, normalization_performed, newline)}"
     )
+
 
 def replace_file_lines(
     file_path: str,
@@ -302,6 +395,8 @@ def replace_file_lines(
     end_line: int,
     replace_text: str
 ) -> str:
+    _validate_line_range(start_line, end_line)
+
     if not isinstance(replace_text, str):
         raise TypeError("replace_text must be a string.")
 
@@ -309,52 +404,61 @@ def replace_file_lines(
         raise ValueError("replace_text must not be empty.")
 
     if "\x00" in replace_text:
-        raise ValueError("replace_text must not contain NUL characters.")
+        raise ValueError(
+            "replace_text must not contain NUL characters."
+        )
 
     target = resolve_workspace_file(file_path)
-    original_bytes = target.read_bytes()
+    _, original_content = _read_utf8_file(target)
 
-    try:
-        original_content = original_bytes.decode("utf-8")
-    except UnicodeDecodeError as error:
+    if not original_content:
         raise ValueError(
-            "Target file must contain valid UTF-8 text."
-        ) from error
-
-    original_newline = _detect_newline(original_content)
-
-    try:
-        delete_result = delete_file_lines(
-            file_path,
-            start_line,
-            end_line
+            "Cannot replace lines in an empty file."
         )
 
-        insert_result = insert_file_lines(
-            file_path,
-            start_line,
-            replace_text,
-            _newline_override=original_newline
+    newline, normalized_content, normalization_performed = (
+        _analyze_and_normalize_newlines(original_content)
+    )
+
+    lines = _split_lines_keepends(normalized_content)
+    line_count = len(lines)
+
+    if end_line > line_count:
+        raise ValueError(
+            f"Requested end_line {end_line}, "
+            f"but file has {line_count} lines."
         )
 
-    except Exception as operation_error:
-        try:
-            _atomic_write(target, original_content)
-        except Exception as rollback_error:
-            raise RuntimeError(
-                "Replace operation failed, and restoring the "
-                "original file also failed. "
-                f"Operation error: {operation_error}. "
-                f"Rollback error: {rollback_error}."
-            ) from rollback_error
+    remaining_content = "".join(
+        lines[:start_line - 1] + lines[end_line:]
+    )
 
-        raise
+
+    updated_content = _insert_text_into_content(
+        remaining_content,
+        start_line,
+        replace_text,
+        newline
+    )
+
+    original_has_trailing_newline = original_content.endswith(
+        ("\r\n", "\n", "\r")
+    )
+
+    if (
+        not original_has_trailing_newline
+        and updated_content.endswith(newline)
+    ):
+        updated_content = updated_content[:-len(newline)]
+
+    _atomic_write(target, updated_content)
+
 
     return (
         f"Replaced lines {start_line}-{end_line} "
-        f"in {file_path}.\n"
-        f"{delete_result}\n"
-        f"{insert_result}"
+        f"in {file_path}."
+        f"{_normalization_result(file_path, normalization_performed, newline)}"
     )
+
 
 

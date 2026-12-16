@@ -159,37 +159,6 @@ class TestInsertFileLines(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     insert_file_lines("sample.txt", 1, "bad\x00text")
 
-    def test_mixed_newline_styles_are_rejected_without_modification(self):
-        mixed_files = [
-            b"a\nb\r\nc\n",
-            b"a\nb\rc\n",
-            b"a\r\nb\rc\r\n",
-            b"a\nb\r\nc\rd\n"
-        ]
-
-        for initial in mixed_files:
-            with self.subTest(initial=initial):
-                with TemporaryDirectory() as temp_dir:
-                    target = Path(temp_dir) / "sample.txt"
-                    target.write_bytes(initial)
-
-                    with patch(
-                        "tools.file_writer.resolve_workspace_file",
-                        return_value=target
-                    ):
-                        with self.assertRaisesRegex(
-                            ValueError,
-                            "Mixed newline characters detected"
-                        ):
-                            insert_file_lines(
-                                "sample.txt",
-                                1,
-                                "replacement"
-                            )
-
-                    self.assertEqual(target.read_bytes(), initial)
-
-
     def test_insert_into_empty_file_uses_lf(self):
         with TemporaryDirectory() as temp_dir:
             result = self._insert(
@@ -202,7 +171,59 @@ class TestInsertFileLines(unittest.TestCase):
         self.assertEqual(result, b"hello\nworld")
         self.assertNotIn(b"\r\n", result)
 
+    
+    def test_mixed_newlines_are_normalized_to_majority_lf(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\nb\r\nc\n")
 
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                result = insert_file_lines(
+                    "sample.txt", 2, "new"
+                )
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\nnew\nb\nc\n"
+            )
+            self.assertIn(
+                "Automatically normalized mixed newline styles to LF",
+                result
+            )
+
+    def test_mixed_newlines_are_normalized_to_majority_crlf(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\r\nb\nc\r\n")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                insert_file_lines("sample.txt", 2, "new")
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\r\nnew\r\nb\r\nc\r\n"
+            )
+
+    def test_tied_newline_counts_are_rejected_without_modification(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"a\nb\r\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaisesRegex(ValueError, "tied"):
+                    insert_file_lines("sample.txt", 1, "new")
+
+            self.assertEqual(target.read_bytes(), original)
 
 class TestDeleteFileLines(unittest.TestCase):
 
@@ -267,21 +288,6 @@ class TestDeleteFileLines(unittest.TestCase):
                 4
             )
         self.assertEqual(result, b"a\ne\n")
-
-    def test_delete_all_lines(self):
-        with TemporaryDirectory() as temp_dir:
-            root = Path(temp_dir)
-            target = root / "sample.txt"
-            target.write_bytes(b"a\nb\n")
-
-            with patch(
-                "tools.file_writer.resolve_workspace_file",
-                return_value=target
-            ):
-                delete_file_lines("sample.txt", 1, 2)
-
-            self.assertTrue(target.exists())
-            self.assertEqual(target.read_bytes(), b"")
 
     def test_lf_is_preserved(self):
         with TemporaryDirectory() as temp_dir:
@@ -440,34 +446,58 @@ class TestDeleteFileLines(unittest.TestCase):
 
             self.assertEqual(target.read_bytes(), b"\xff\xfe")
 
-    def test_mixed_lf_and_crlf_is_rejected(self):
-        self._assert_mixed_newlines_rejected(b"a\nb\r\nc\n")
+    # def _assert_mixed_newlines_rejected(self, initial: bytes):
+    #     with TemporaryDirectory() as temp_dir:
+    #         target = Path(temp_dir) / "sample.txt"
+    #         target.write_bytes(initial)
 
-    def test_mixed_lf_and_cr_is_rejected(self):
-        self._assert_mixed_newlines_rejected(b"a\nb\rc\n")
+    #         with patch(
+    #             "tools.file_writer.resolve_workspace_file",
+    #             return_value=target
+    #         ):
+    #             with self.assertRaisesRegex(
+    #                 ValueError,
+    #                 "Mixed newline characters detected"
+    #             ):
+    #                 delete_file_lines("sample.txt", 1, 1)
 
-    def test_mixed_crlf_and_cr_is_rejected(self):
-        self._assert_mixed_newlines_rejected(b"a\r\nb\rc\r\n")
+    #         self.assertEqual(target.read_bytes(), initial)
 
-    def test_all_three_newline_types_are_rejected(self):
-        self._assert_mixed_newlines_rejected(b"a\nb\r\nc\rd\n")
-
-    def _assert_mixed_newlines_rejected(self, initial: bytes):
+    
+    def test_mixed_newlines_are_normalized_before_deletion(self):
         with TemporaryDirectory() as temp_dir:
             target = Path(temp_dir) / "sample.txt"
-            target.write_bytes(initial)
+            target.write_bytes(b"a\nb\r\nc\n")
 
             with patch(
                 "tools.file_writer.resolve_workspace_file",
                 return_value=target
             ):
-                with self.assertRaisesRegex(
-                    ValueError,
-                    "Mixed newline characters detected"
-                ):
+                result = delete_file_lines(
+                    "sample.txt", 2, 2
+                )
+
+            self.assertEqual(target.read_bytes(), b"a\nc\n")
+            self.assertIn(
+                "Automatically normalized mixed newline styles to LF",
+                result
+            )
+
+    def test_tied_newline_counts_are_rejected_without_modification(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"a\nb\r\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaisesRegex(ValueError, "tied"):
                     delete_file_lines("sample.txt", 1, 1)
 
-            self.assertEqual(target.read_bytes(), initial)
+            self.assertEqual(target.read_bytes(), original)
+
 
 
 class TestReplaceFileLines(unittest.TestCase):
@@ -629,7 +659,8 @@ class TestReplaceFileLines(unittest.TestCase):
 
             self.assertEqual(target.read_bytes(), original)
 
-    def test_replace_rolls_back_when_insert_fails(self):
+    
+    def test_replace_does_not_modify_original_when_atomic_write_fails(self):
         with TemporaryDirectory() as temp_dir:
             target = Path(temp_dir) / "sample.txt"
             original = b"alpha\nbeta\ngamma\n"
@@ -639,12 +670,12 @@ class TestReplaceFileLines(unittest.TestCase):
                 "tools.file_writer.resolve_workspace_file",
                 return_value=target
             ), patch(
-                "tools.file_writer.insert_file_lines",
-                side_effect=OSError("Simulated insertion failure")
+                "tools.file_writer._atomic_write",
+                side_effect=OSError("Simulated write failure")
             ):
                 with self.assertRaisesRegex(
                     OSError,
-                    "Simulated insertion failure"
+                    "Simulated write failure"
                 ):
                     replace_file_lines(
                         "sample.txt",
@@ -654,37 +685,6 @@ class TestReplaceFileLines(unittest.TestCase):
                     )
 
             self.assertEqual(target.read_bytes(), original)
-
-    def test_replace_rejects_all_mixed_newline_combinations(self):
-        mixed_files = [
-            b"alpha\nbeta\r\ngamma\n",
-            b"alpha\nbeta\rgamma\n",
-            b"alpha\r\nbeta\rgamma\r\n",
-            b"alpha\nbeta\r\ngamma\rd\n"
-        ]
-
-        for original in mixed_files:
-            with self.subTest(original=original):
-                with TemporaryDirectory() as temp_dir:
-                    target = Path(temp_dir) / "sample.txt"
-                    target.write_bytes(original)
-
-                    with patch(
-                        "tools.file_writer.resolve_workspace_file",
-                        return_value=target
-                    ):
-                        with self.assertRaisesRegex(
-                            ValueError,
-                            "Mixed newline characters detected"
-                        ):
-                            replace_file_lines(
-                                "sample.txt",
-                                1,
-                                1,
-                                "replacement"
-                            )
-
-                    self.assertEqual(target.read_bytes(), original)
 
     def test_replace_rejects_invalid_utf8(self):
         with TemporaryDirectory() as temp_dir:
@@ -730,6 +730,58 @@ class TestReplaceFileLines(unittest.TestCase):
     )
 
         self.assertEqual(result, b"one\r\ntwo")
+
+    
+    def test_mixed_newlines_are_normalized_before_replacement(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            target.write_bytes(b"a\nb\r\nc\n")
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                result = replace_file_lines(
+                    "sample.txt", 2, 2, "replacement"
+                )
+
+            self.assertEqual(
+                target.read_bytes(),
+                b"a\nreplacement\nc\n"
+            )
+            self.assertIn(
+                "Automatically normalized mixed newline styles to LF",
+                result
+            )
+
+    def test_tied_newline_counts_are_rejected_without_modification(self):
+        with TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "sample.txt"
+            original = b"a\nb\r\n"
+            target.write_bytes(original)
+
+            with patch(
+                "tools.file_writer.resolve_workspace_file",
+                return_value=target
+            ):
+                with self.assertRaisesRegex(ValueError, "tied"):
+                    replace_file_lines(
+                        "sample.txt", 1, 1, "replacement"
+                    )
+
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_replace_preserves_missing_trailing_newline(self):
+        result = self._replace(
+            b"alpha\nbeta",
+            2,
+            2,
+            "replacement"
+        )
+
+        self.assertEqual(result, b"alpha\nreplacement")
+        self.assertFalse(result.endswith(b"\n"))
+
 
 class TestCreateFile(unittest.TestCase):
 

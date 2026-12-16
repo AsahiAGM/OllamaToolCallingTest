@@ -65,12 +65,15 @@ TOOL_REGISTRY = {
         handler=get_request_title
     ),
 
+
     "read_file_lines": ToolSpec(
         name="read_file_lines",
         description=(
-            "Read a specified range of lines from a UTF-8 text file "
-            "inside the workspace. Line numbers start at 1 and "
-            "the end line is inclusive."
+            "Read lines from a UTF-8 text file inside the workspace. "
+            "Line numbers start at 1. The start_line is required. "
+            "The end_line is optional; when omitted, read through "
+            "the end of the file. When specified, end_line is inclusive. "
+            "The result includes the total logical line count."
         ),
         parameters={
             "type": "object",
@@ -90,8 +93,7 @@ TOOL_REGISTRY = {
             },
             "required": [
                 "file_path",
-                "start_line",
-                "end_line"
+                "start_line"
             ],
             "additionalProperties": False
         },
@@ -104,9 +106,12 @@ TOOL_REGISTRY = {
             "Insert one or more lines of text immediately before the "
             "specified 1-based line in a UTF-8 text file inside the workspace. "
             "The position may be one greater than the current line count "
-            "to append at the end. The operation is rejected if multiple "
-            "newline styles (LF, CRLF, or CR) are mixed in the file. "
-            "Empty files use LF as the default newline style."
+            "to append at the end. Existing single-style newline characters "
+            "are preserved. If multiple newline styles are present, the file "
+            "is normalized to the uniquely most frequent style before editing. "
+            "If the highest counts are tied, the operation is rejected "
+            "without modifying the file. Files without newline characters "
+            "use LF."
         ),
         parameters={
             "type": "object",
@@ -144,9 +149,11 @@ TOOL_REGISTRY = {
         description=(
             "Delete a specified inclusive range of lines from a UTF-8 "
             "text file inside the workspace. Line numbers start at 1. "
-            "The operation is rejected if multiple newline styles "
-            "(LF, CRLF, or CR) are mixed in the file. Normalize the "
-            "file to a single newline style before retrying."
+            "Existing single-style newline characters are preserved. "
+            "If multiple newline styles are present, the file is normalized "
+            "to the uniquely most frequent style before editing. "
+            "If the highest counts are tied, the operation is rejected "
+            "without modifying the file."
         ),
         parameters={
             "type": "object",
@@ -181,12 +188,13 @@ TOOL_REGISTRY = {
         name="replace_file_lines",
         description=(
             "Replace an inclusive range of lines in a UTF-8 text file "
-            "inside the workspace. The operation deletes the specified "
-            "range and inserts replacement text at the original start "
-            "line. The original newline style is preserved. The operation "
-            "is rejected if multiple newline styles (LF, CRLF, or CR) "
-            "are mixed in the file. If insertion fails after deletion, "
-            "the original file content is restored when possible."
+            "inside the workspace. The replacement is performed in memory "
+            "and written atomically. Existing single-style newline characters "
+            "are preserved. If multiple newline styles are present, the file "
+            "is normalized to the uniquely most frequent style before editing. "
+            "If the highest counts are tied, the operation is rejected "
+            "without modifying the file. Files without newline characters "
+            "use LF."
         ),
         parameters={
             "type": "object",

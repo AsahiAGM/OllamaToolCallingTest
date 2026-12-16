@@ -1,3 +1,4 @@
+
 import os
 from pathlib import Path, PureWindowsPath
 from typing import Optional
@@ -60,7 +61,6 @@ def read_file_lines(
     start_line: int,
     end_line: Optional[int] = None
 ) -> str:
-
     if (
         isinstance(start_line, bool)
         or not isinstance(start_line, int)
@@ -82,17 +82,31 @@ def read_file_lines(
 
     total_lines = len(lines)
 
+    # An empty file permits only start_line=1.
+    # For non-empty files, start_line must not exceed total_lines.
+    if start_line > max(total_lines, 1):
+        raise ValueError(
+            f"Requested start_line {start_line}, "
+            f"but file has {total_lines} lines."
+        )
+
     if end_line is not None:
         if end_line > total_lines:
             raise ValueError(
-                f"Requested line {end_line}, but file has {total_lines} lines."
+                f"Requested end_line {end_line}, "
+                f"but file has {total_lines} lines."
             )
 
         selected_lines = lines[start_line - 1:end_line]
     else:
         selected_lines = lines[start_line - 1:]
 
-    return f"Total lines: {total_lines}\n" + "\n".join(
+    numbered_lines = "\n".join(
         f"{line_number}: {line}"
-        for line_number, line in enumerate(selected_lines, start=start_line)
+        for line_number, line in enumerate(
+            selected_lines,
+            start=start_line
+        )
     )
+
+    return f"Total lines: {total_lines}\n{numbered_lines}"
