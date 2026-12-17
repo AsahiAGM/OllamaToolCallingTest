@@ -1,11 +1,11 @@
 # OCA Learning Data Beta
-# Data Schema Specification v1.1
+# Data Schema Specification v1.2
 
 - **Document ID:** OCA-LD-SCHEMA-001
-- **Logical Schema Version:** 1.1
+- **Logical Schema Version:** 1.2
 - **Status:** Approved
 - **Project:** OCA Learning Data Beta
-- **Previous Version:** 1.0
+- **Previous Version:** 1.1
 - **Purpose:** OCAの実行履歴を構造化し、将来の教師あり学習およびモデル品質改善に再利用可能なデータセットを構築する。
 
 ---
@@ -74,55 +74,78 @@ OCAの実行が失敗した場合も、実行履歴をRaw Dataとして保存す
 
 ## 3. Sessionの定義
 
-**Sessionとは、ユーザーからの1つの依頼に対するOCAの一連の処理を指す。**
+**Sessionとは、ユーザーからの1つの依頼を起点として、OCAが要求・目的を理解し、必要な情報を確定したうえで、開発処理・検証処理を実行し、その処理結果をユーザーに返すまでの一連の処理を指す。**
 
-基本的には、ユーザーからの1つの入力と、それに対するOCAの1つの応答を単位としてSessionを構成する。
+Sessionは、ユーザー入力1回やLLM通信1回を単位とするものではない。
 
-ユーザーの入力は、単一のタスクまたは複数のタスクを含むことができる。
+依頼の分析過程で情報不足、曖昧さ、または推論できない事項が存在する場合、OCAはユーザーに追加情報を要求できる。
+
+その要求とユーザーからの回答は、同一Session内の処理として扱う。
+
+追加情報を受け取った後は、その情報を含めて依頼内容を再解釈し、要求・目的を確定したうえで処理を継続する。
 
 ### 3.1 SessionとPromptの違い
 
 | 用語 | 定義 |
 |---|---|
-| Session | 1つの依頼に対するOCAの処理単位 |
+| Session | 1つの依頼に対するOCAの処理ライフサイクル全体 |
 | Prompt | LLMに送信する入力 |
 | Model Interaction | LLMへの入力と、その応答を組み合わせた1回の通信 |
 | Tool Call | LLMが要求した個別のTool呼び出し |
 
 1つのSessionには複数のModel Interaction、Interpretation、Tool Call、Tool Resultが存在することを許容する。
 
-### 3.2 通常のSession
+ユーザーとの追加情報のやり取りも、Session内の処理として記録する。
 
-通常は、以下のような構造とする。
+### 3.2 Sessionの処理ライフサイクル
 
 ```text
-User Request
-    |
-    v
-Session S001
-    |
-    +-- Model Interaction I001
-    |       |
-    |       +-- Assistant Response
-    |               |
-    |               +-- Tool Call T001
-    |               +-- Tool Call T002
-    |
-    +-- Model Interaction I002
-    |       |
-    |       +-- Tool Resultを含む入力
-    |       +-- Assistant Response
-    |
-    +-- Final Response
+[Session開始]
+      |
+      v
+[ユーザーから依頼を受領]
+      |
+      v
+[要求・目的の分析]
+      |
+      v
+[情報不足・曖昧さの検出]
+      |
+      +---- 不足あり ----> [ユーザーに追加情報を要求]
+      |                           |
+      |                           v
+      |                      [回答を受領]
+      |                           |
+      |                           +----> [要求・目的の再分析]
+      |
+      +---- 不足なし
+                  |
+                  v
+            [要求・目的の確定]
+                  |
+                  v
+             [開発処理]
+                  |
+                  v
+             [検証処理]
+                  |
+                  v
+             [処理結果の生成]
+                  |
+                  v
+             [ユーザーへ応答]
+                  |
+                  v
+              [Session終了]
 ```
 
-1つのユーザー入力に対して複数のTool実行やLLMとの通信が発生しても、同一Sessionとして扱う。
+### 3.3 追加情報を必要とする場合
 
-### 3.3 追加情報を必要とするSession
+追加情報の要求は、通常の依頼処理に含まれる一つのアクションとして扱う。
 
-ユーザーの最初の依頼だけでは目的や要件を特定できず、OCAが追加情報を求める場合は、追加情報を含めた依頼を基に処理を継続できる構造とする。
+追加情報を求めるためにSessionを分割しない。
 
-例：
+例えば、次のような処理を想定する。
 
 ```text
 Session S001
@@ -130,41 +153,59 @@ Session S001
     +-- User Request
     |      "READMEを作成してください"
     |
-    +-- OCA Response
-           "対象のプロジェクトはどれですか？"
-                 |
-                 v
-            追加情報の要求
-                 |
-                 v
-User Answer
+    +-- Model Interaction I001
+    |      |
+    |      +-- 依頼内容の分析
+    |      +-- 情報不足の検出
+    |      +-- ask_user Tool Call
     |
-    +-- "現在開いているプロジェクトです"
-                 |
-                 v
-      元の依頼 + 追加情報
-                 |
-                 v
-          Session S002
-                 |
-                 +-- Model Interaction
-                 +-- Interpretation
-                 +-- Tool Calls
-                 +-- Final Response
+    +-- Tool Result
+    |      |
+    |      +-- ユーザーからの追加情報
+    |
+    +-- Model Interaction I002
+    |      |
+    |      +-- 追加情報を含めた再分析
+    |      +-- 要求・目的の確定
+    |      +-- 開発処理の判断
+    |
+    +-- Tool Call
+    |      |
+    |      +-- Read
+    |      +-- Edit
+    |      +-- Test
+    |
+    +-- Model Interaction I003
+    |      |
+    |      +-- 検証結果の確認
+    |      +-- 最終応答の生成
+    |
+    +-- Final Response
 ```
 
-この場合、追加情報を含めた依頼を新しいSessionの入力として扱い、元のSessionとの関連を保持する。
+`ask_user`は追加情報を取得するためのToolの一例である。
 
-そのため、Sessionには将来的に以下のような関連付け項目を追加できる設計とする。
+実際にどのような方式でユーザーへの質問、回答待ち、回答の受け取りを実装するかは、後続の実装設計で決定する。
 
-| 項目候補 | 内容 |
-|---|---|
-| `parent_session_id` | 追加情報などによって継続する前のSession |
-| `session_group_id` | 関連する複数Sessionをまとめる識別子 |
+この仕様では、追加情報の要求と回答が同一Session内で管理されることを定義する。
 
-これらは初期段階で必須とするものではなく、Session間の関連付けを拡張するための候補項目とする。
+### 3.4 Sessionの開始と終了
 
-追加情報を必要としない通常の依頼では、単独のSessionとして扱う。
+Sessionは、ユーザーから依頼を受け取った時点で開始する。
+
+ユーザーへの追加情報要求や回答待ちの状態ではSessionを終了しない。
+
+OCAが依頼に対する処理を終え、処理結果をユーザーに返した時点でSessionを終了する。
+
+Sessionの実行状態には、将来的に以下のような状態を表現できる構造を想定する。
+
+- Running
+- WaitingForUser
+- Completed
+- Failed
+- Cancelled
+
+具体的な状態名、遷移条件、終了日時の扱いは後続の物理Schema設計で決定する。
 
 ---
 
@@ -185,7 +226,7 @@ User Answer
 
 **責務：実行全体の識別と管理**
 
-1つのユーザー依頼に対するOCAの実行を識別する親レコード。
+1つのユーザー依頼に対するOCAの実行ライフサイクルを識別する親レコード。
 
 項目候補：
 
@@ -195,13 +236,13 @@ User Answer
 | `created_at` | 実行開始日時 |
 | `completed_at` | 実行終了日時 |
 | `status` | 実行状態 |
-| `initial_request` | Sessionの元となるユーザー依頼 |
+| `initial_request` | Session開始時のユーザー依頼 |
 | `model_name` | Sessionで使用するLLMのモデル名 |
 | `oca_version` | OCAのバージョン |
-| `parent_session_id` | 関連する親SessionのID（任意） |
-| `session_group_id` | 関連Sessionをまとめる識別子（任意） |
 
-`initial_request`はSessionの識別・検索に使用する。
+`initial_request`はSession開始時にユーザーから受け取った依頼内容を保持し、Sessionの識別・検索に使用する。
+
+追加情報の要求とユーザーからの回答は、Session内のModel Interactionおよび関連するTool Call / Tool Resultなどに記録する。
 
 実際にLLMへ送信した内容はModel Interactionにも保存する。
 
@@ -267,9 +308,11 @@ Interpretationは1つのSessionに複数存在することを許容する。
 
 人間が解釈・修正した内容や、正解として作成した解釈を本レコードに混在させない。
 
-OCAの解釈が誤っていた場合は、そのSessionを失敗データとして扱い、Evaluationによって評価・分類する。
+OCAの解釈が誤っていた場合は、その解釈を失敗データとして扱い、Evaluationによって評価・分類する。
 
-人間による修正後の依頼や追加指示は、別Sessionの入力として扱う。必要に応じてSession間の関連付けを保持する。
+ユーザーによる追加情報や回答は、同一Session内のユーザー入力として記録する。これらの情報を人間が作成したInterpretationとして保存することはしない。
+
+OCAは追加情報を受け取った後、必要に応じて新しいInterpretationを生成する。
 
 ### 4.4 R04. Tool Call
 
@@ -330,6 +373,8 @@ Toolの並列実行は現時点の基本設計では対象とせず、逐次実�
 
 将来、並列実行を扱う必要が生じた場合は、Sequenceの意味を維持したまま、依存関係や実行時間を表現できるよう拡張する。
 
+なお、同一Tool Callに対して複数回の実行試行が発生する場合、Tool Call単位の`sequence`と実際の各試行の実行順序との関係については、後続の時系列・順序設計で明確化する。
+
 ### 4.5 R05. Tool Result
 
 **責務：Toolの実行結果を記録する**
@@ -371,6 +416,10 @@ Tool Call T001
 これにより、Toolの呼び出し要求と、実際の実行試行を区別して記録できる。
 
 Toolの再要求によって新しいTool Callが発生した場合は、別のTool Callとして記録する。
+
+ユーザーへの追加情報要求をToolとして実装する場合、その呼び出しと回答の受け取りもTool Call / Tool Resultとして記録できる構造とする。
+
+具体的な記録方式は、追加情報要求Toolの実装方式が決まった段階で確定する。
 
 ### 4.6 R06. Evaluation
 
@@ -455,11 +504,10 @@ Toolの再要求によって新しいTool Callが発生した場合は、別のT
 | Model Interaction | Tool Call | 1対多 |
 | Tool Call | Tool Result | 通常1対1。リトライ時は1対多 |
 | Evaluation | 評価対象 | `target_type`と`target_id`で指定 |
-| Session | Session | `parent_session_id`による親子関係（任意） |
 
 すべての子レコードは`session_id`を保持し、所属Sessionを識別できるようにする。
 
-Session間の親子関係は、追加情報を必要とする依頼など、複数Sessionにまたがる処理を関連付けるために使用する。
+追加情報の要求と回答によってSessionを分割しないため、追加情報の取得を目的としたSession間の親子関係は基本設計に含めない。
 
 ---
 
@@ -554,7 +602,7 @@ Raw Dataは原本として扱い、Dataset生成やSchema変換によって上�
 
 ## 8. Schema Versionの管理
 
-本書のVersion 1.1は、レコードの種類、責務、関連付けを定義する論理データモデルのバージョンである。
+本書のVersion 1.2は、レコードの種類、責務、関連付けを定義する論理データモデルのバージョンである。
 
 実際の保存形式、項目の型、必須条件などを定義する物理Schemaとは区別する。
 
@@ -564,7 +612,7 @@ Raw Dataは原本として扱い、Dataset生成やSchema変換によって上�
 | Logical Schema Version | 論理構造 | レコードの種類・責務・関連付け |
 | Physical Schema Version | 物理構造 | JSON/YAML定義、型、必須条件、制約 |
 
-今回のv1.1ではLogical Schemaを確定する。
+今回のv1.2ではLogical Schemaを更新する。
 
 Physical Schemaは後続の設計工程で定義する。
 
@@ -582,13 +630,13 @@ Physical Schemaは後続の設計工程で定義する。
 | D02 | 項目の型 | String、Number、Boolean、Array、Objectなど |
 | D03 | 必須・任意 | 各項目の必須条件 |
 | D04 | ID仕様 | IDの生成方法と一意性 |
-| D05 | 時系列・順序 | Interaction、Tool Call、Tool Resultなどの順序管理 |
+| D05 | 時系列・順序 | Interaction、Tool Call、Tool Resultなどの順序管理。リトライ時の実行順序を含む |
 | D06 | Schema定義形式 | JSONまたはYAML |
 | D07 | JSONL保存構造 | レコード種別ごとの保存方法 |
 | D08 | Evaluation構造 | 評価基準・評価値・失敗分類・正解データの詳細 |
 | D09 | データ検証 | 欠損・重複・不整合・破損への対応 |
 | D10 | プライバシー | マスキング・削除・保存対象の制御 |
-| D11 | Session間の関連付け | 追加情報を必要とする依頼のSession管理 |
+| D11 | Sessionライフサイクル | Sessionの開始・継続・終了、追加情報要求、ユーザー回答待ちの状態管理 |
 | D12 | 学習データ採用条件 | 成功・失敗データの分類と採用基準 |
 
 これらの詳細を決定した後、Schema Manager、Validator、Converter、Dataset Builderなどの実装仕様を策定する。
@@ -600,6 +648,7 @@ Physical Schemaは後続の設計工程で定義する。
 | Version | Status | Description |
 |---|---|---|
 | 1.0 | Superseded | 基本レコード構造、責務、関連付け、Dataset Builderの基本方針を定義 |
-| 1.1 | Approved | Interpretationの責務、Tool Sequence、Sessionの単位と関連付け、失敗データの扱い、Schema Versionの意味を明確化 |
+| 1.1 | Superseded | Interpretationの責務、Tool Sequence、Sessionの単位と関連付け、失敗データの扱い、Schema Versionの意味を明確化 |
+| 1.2 | Approved | Sessionを依頼から最終応答までの処理ライフサイクル全体として再定義。追加情報の要求・回答を同一Session内で扱う構造に変更 |
 
 **本書はOCA Learning Data Betaにおける論理データモデルの基礎仕様であり、個々のフィールドの型・必須条件・詳細な制約は後続の設計工程で確定する。**
