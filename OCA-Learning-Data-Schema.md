@@ -2,10 +2,10 @@
 # Data Schema Specification
 
 - **Document ID:** OCA-LD-SCHEMA-001
-- **Logical Schema Version:** 1.4
+- **Version:** 1.4.1
 - **Status:** Draft
 - **Project:** OCA Learning Data Beta
-- **Previous Version:** 1.3
+- **Previous Version:** 1.4
 - **Purpose:** OCAの実行過程と成果物を構造化して記録し、人間による評価・検証を通じて、将来の教師あり学習およびモデル品質改善に再利用可能なデータセットを継続的に構築する。
 
 ---
@@ -329,7 +329,6 @@ Session IDおよび共通メタデータは、R00を基準として管理する�
 |---|---|
 | `session_id` | Sessionの一意なID |
 | `created_at` | 依頼受付日時 |
-| `completed_at` | Session終了日時 |
 | `schema_version` | 使用したLogical / Physical Schemaのバージョン |
 | `oca_version` | OCAのバージョン |
 | `collector_version` | データ収集システムのバージョン |
@@ -338,7 +337,10 @@ Session IDおよび共通メタデータは、R00を基準として管理する�
 | `pre_session_interactions` | Session成立前の対話履歴 |
 | `confirmed_prompt` | 確定したプロンプト。Session不成立の場合は存在しない |
 
-`pre_session_interactions`には、Session成立前に発生した以下の情報を保存する。
+`initial_request`には、ユーザーから最初に受け付けた依頼内容を保存する。
+`pre_session_interactions`には、initial_requestを受け付けた後からConfirmed Promptが確定するまでに発生した追加の対話を保存する。
+
+最初の依頼内容はinitial_requestに保存するため、pre_session_interactionsには重複して保存しない。
 
 - OCAによる追加情報要求
 - ユーザーからの追加回答
@@ -427,9 +429,9 @@ LLMとの通信障害・タイムアウトなどの運用上の情報は、OCA L
 
 ### 4.4 R03. Interpretation
 
-**責務：OCAによるユーザー依頼の解釈結果を記録する。**
+**責務：Session成立後、Confirmed Promptに基づいてOCAが生成した要件・制約・タスクの構造化された解釈を記録する。**
 
-OCAが依頼をどのように理解し、どのような要件・制約・タスクに分解したかを記録する。
+OCAがConfirmed Promptをどのように解釈し、どのような要件・制約・タスクに分解したかを記録する。
 
 項目候補：
 
@@ -615,20 +617,16 @@ Sessionを共通の親とし、各Rレコードは同じ`session_id`を持つ。
 R00とR01の間に親子関係は定義しない。
 
 ```text
-                     Session
-                    session_id
-                         |
-       +-----------------+------------------+
-       |        |        |       |     |     |
-       v        v        v       v     v     v
-      R00      R01      R02     R03   R04   R05
-   Context  Session  Interaction  Interpretation
-       |        |        |       |     |     |
-       +--------+--------+-------+-----+-----+
-                         |
-                         v
-                        R06
-                    Evaluation
+                         Session
+                        session_id
+                            |
+       +------+------+------+------+------+------+------+
+       |      |      |      |      |      |      |
+       v      v      v      v      v      v      v
+      R00    R01    R02    R03    R04    R05    R06
+    Context Session  Model  Inter- Tool   Tool  Evalu-
+                   Inter- pretation Call  Result ation
+                   action
 ```
 
 各Rレコードは、共通の`session_id`によって同じSessionに属することを識別する。
