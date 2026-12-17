@@ -1,10 +1,11 @@
 # OCA Learning Data Beta
-# Data Schema Specification v1.0
+# Data Schema Specification v1.1
 
 - **Document ID:** OCA-LD-SCHEMA-001
-- **Schema Version:** 1.0
+- **Logical Schema Version:** 1.1
 - **Status:** Approved
 - **Project:** OCA Learning Data Beta
+- **Previous Version:** 1.0
 - **Purpose:** OCAの実行履歴を構造化し、将来の教師あり学習およびモデル品質改善に再利用可能なデータセットを構築する。
 
 ---
@@ -45,9 +46,11 @@ Training RecordはDataset Builderによって生成する。
 
 ### 2.3 拡張性
 
-収集項目・評価項目・学習関連パラメータは、データ収集期間中に追加・変更できる設計とする。
+収集項目・評価項目・学習関連パラメータは、データ収集期間中に追加できる設計とする。
 
-項目の意味を変更する場合は、既存項目の意味を変更せず、新しい項目として追加することを原則とする。
+既存項目の意味は変更しない。意味が異なる項目が必要になった場合は、新しい項目として追加する。
+
+項目の非採用は許容するが、Raw Dataから物理削除しないことを原則とする。
 
 過去データの意味が、後から追加された項目によって変わらないようにする。
 
@@ -57,26 +60,111 @@ Training RecordはDataset Builderによって生成する。
 
 これにより、同じ実行履歴に対して異なる評価基準・評価者による評価を複数回実施できるようにする。
 
+### 2.5 失敗データの保持
+
+OCAの実行が失敗した場合も、実行履歴をRaw Dataとして保存する。
+
+失敗データは成功データと区別して分類・評価できるようにする。
+
+失敗データは、将来の学習において誤った出力の識別、負例の作成、選好学習などに利用できる可能性がある。
+
+ただし、失敗データを学習時にどのように利用するか、また学習上の重みをどう設定するかはDataset Builderおよび後続の学習設計で決定する。
+
 ---
 
 ## 3. Sessionの定義
 
 **Sessionとは、ユーザーからの1つの依頼に対するOCAの一連の処理を指す。**
 
-1つのSessionには、複数のModel Interaction、Interpretation、Tool Call、Tool Result、Evaluationが関連付けられる。
+基本的には、ユーザーからの1つの入力と、それに対するOCAの1つの応答を単位としてSessionを構成する。
 
-例えば、1つの依頼に対してLLMとの通信が複数回発生し、複数のToolが実行された場合でも、同じ依頼に属する一連の処理であれば同一Sessionとして扱う。
+ユーザーの入力は、単一のタスクまたは複数のタスクを含むことができる。
 
 ### 3.1 SessionとPromptの違い
 
 | 用語 | 定義 |
 |---|---|
-| Session | 1つのユーザー依頼に対する一連の実行 |
+| Session | 1つの依頼に対するOCAの処理単位 |
 | Prompt | LLMに送信する入力 |
 | Model Interaction | LLMへの入力と、その応答を組み合わせた1回の通信 |
 | Tool Call | LLMが要求した個別のTool呼び出し |
 
-1つのSessionに複数のModel InteractionおよびTool Callが存在することを許容する。
+1つのSessionには複数のModel Interaction、Interpretation、Tool Call、Tool Resultが存在することを許容する。
+
+### 3.2 通常のSession
+
+通常は、以下のような構造とする。
+
+```text
+User Request
+    |
+    v
+Session S001
+    |
+    +-- Model Interaction I001
+    |       |
+    |       +-- Assistant Response
+    |               |
+    |               +-- Tool Call T001
+    |               +-- Tool Call T002
+    |
+    +-- Model Interaction I002
+    |       |
+    |       +-- Tool Resultを含む入力
+    |       +-- Assistant Response
+    |
+    +-- Final Response
+```
+
+1つのユーザー入力に対して複数のTool実行やLLMとの通信が発生しても、同一Sessionとして扱う。
+
+### 3.3 追加情報を必要とするSession
+
+ユーザーの最初の依頼だけでは目的や要件を特定できず、OCAが追加情報を求める場合は、追加情報を含めた依頼を基に処理を継続できる構造とする。
+
+例：
+
+```text
+Session S001
+    |
+    +-- User Request
+    |      "READMEを作成してください"
+    |
+    +-- OCA Response
+           "対象のプロジェクトはどれですか？"
+                 |
+                 v
+            追加情報の要求
+                 |
+                 v
+User Answer
+    |
+    +-- "現在開いているプロジェクトです"
+                 |
+                 v
+      元の依頼 + 追加情報
+                 |
+                 v
+          Session S002
+                 |
+                 +-- Model Interaction
+                 +-- Interpretation
+                 +-- Tool Calls
+                 +-- Final Response
+```
+
+この場合、追加情報を含めた依頼を新しいSessionの入力として扱い、元のSessionとの関連を保持する。
+
+そのため、Sessionには将来的に以下のような関連付け項目を追加できる設計とする。
+
+| 項目候補 | 内容 |
+|---|---|
+| `parent_session_id` | 追加情報などによって継続する前のSession |
+| `session_group_id` | 関連する複数Sessionをまとめる識別子 |
+
+これらは初期段階で必須とするものではなく、Session間の関連付けを拡張するための候補項目とする。
+
+追加情報を必要としない通常の依頼では、単独のSessionとして扱う。
 
 ---
 
@@ -88,10 +176,10 @@ Training RecordはDataset Builderによって生成する。
 |---|---|---|
 | R01 | Session | 実行全体の識別・管理 |
 | R02 | Model Interaction | LLMとの入出力履歴 |
-| R03 | Interpretation | 依頼の解釈結果 |
-| R04 | Tool Call | Tool呼び出し要求 |
+| R03 | Interpretation | OCAによる依頼の解釈結果 |
+| R04 | Tool Call | Tool呼び出し要求と実行順序 |
 | R05 | Tool Result | Tool実行結果 |
-| R06 | Evaluation | 人間による評価 |
+| R06 | Evaluation | 実行履歴に対する評価 |
 
 ### 4.1 R01. Session
 
@@ -107,13 +195,19 @@ Training RecordはDataset Builderによって生成する。
 | `created_at` | 実行開始日時 |
 | `completed_at` | 実行終了日時 |
 | `status` | 実行状態 |
-| `initial_request` | ユーザーの最初の依頼 |
-| `model_name` | 使用したモデル |
+| `initial_request` | Sessionの元となるユーザー依頼 |
+| `model_name` | Sessionで使用するLLMのモデル名 |
 | `oca_version` | OCAのバージョン |
+| `parent_session_id` | 関連する親SessionのID（任意） |
+| `session_group_id` | 関連Sessionをまとめる識別子（任意） |
 
 `initial_request`はSessionの識別・検索に使用する。
 
 実際にLLMへ送信した内容はModel Interactionにも保存する。
+
+`model_name`はLLM言語モデルの名称を指す。
+
+Model Interactionにも同項目を持たせる場合、Session側はSessionで使用するモデル、Model Interaction側は個々の通信で実際に使用したモデルを示す。
 
 ### 4.2 R02. Model Interaction
 
@@ -129,9 +223,9 @@ PromptとAssistant Responseは同一レコードにまとめる。ただし、�
 |---|---|
 | `interaction_id` | Interactionの一意なID |
 | `session_id` | 所属Session |
-| `sequence` | Session内の通信順序 |
-| `model_name` | 使用モデル |
-| `request_messages` | LLMに送信したmessages |
+| `sequence` | Session内での通信順序 |
+| `model_name` | 実際に使用したLLMのモデル名 |
+| `request_messages` | LLMに送信したmessages全体 |
 | `tool_definitions` | LLMに提示したTool定義 |
 | `model_parameters` | temperature、context lengthなど |
 | `response` | LLMからの応答 |
@@ -139,11 +233,15 @@ PromptとAssistant Responseは同一レコードにまとめる。ただし、�
 | `completed_at` | 応答取得日時 |
 | `status` | 通信の成功・失敗など |
 
+`request_messages`には、そのInteractionでLLMに実際に送信したmessages全体を保存する。
+
+初回の依頼だけでなく、過去の会話、追加情報、Tool Resultなどを含む場合も、実際の送信内容を保持する。
+
 Tool Callingが発生した場合も、その要求を含むAssistant Responseを保存する。
 
 ### 4.3 R03. Interpretation
 
-**責務：ユーザー依頼の解釈結果を記録する**
+**責務：OCAによるユーザー依頼の解釈結果を記録する**
 
 OCAが依頼をどのように理解し、どのような要件・制約・タスクに分解したかを記録する。
 
@@ -159,19 +257,23 @@ OCAが依頼をどのように理解し、どのような要件・制約・タ�
 | `tasks` | 分解したタスク |
 | `assumptions` | OCAが置いた仮定 |
 | `ambiguities` | 解釈できなかった点 |
-| `origin` | データの生成元 |
-| `approval_status` | 人間による確認・承認状態 |
 | `created_at` | 作成日時 |
 
 Interpretationは1つのSessionに複数存在することを許容する。
 
 過去の解釈を上書きせず、新しい解釈を別レコードとして保存する。
 
-OCA自身が生成した解釈と、人間が確認・修正した正解の解釈は区別する。
+本レコードには、OCA自身が生成した解釈のみを保存する。
+
+人間が解釈・修正した内容や、正解として作成した解釈を本レコードに混在させない。
+
+OCAの解釈が誤っていた場合は、そのSessionを失敗データとして扱い、Evaluationによって評価・分類する。
+
+人間による修正後の依頼や追加指示は、別Sessionの入力として扱う。必要に応じてSession間の関連付けを保持する。
 
 ### 4.4 R04. Tool Call
 
-**責務：LLMが要求したTool呼び出しを記録する**
+**責務：LLMが要求したTool呼び出しと、その実行順序を記録する**
 
 LLMが要求したToolの種類、引数、実行順序を保存する。
 
@@ -179,17 +281,54 @@ LLMが要求したToolの種類、引数、実行順序を保存する。
 
 | 項目 | 内容 |
 |---|---|
-| `tool_call_id` | Tool Callの一意なID |
+| `tool_call_record_id` | データ収集システム内での一意なID |
+| `provider_tool_call_id` | LLM APIが返したTool Call ID（任意） |
 | `session_id` | 所属Session |
 | `interaction_id` | 呼び出し要求を返したInteraction |
-| `sequence` | Session内の実行順序 |
+| `sequence` | Session内でのTool実行順序 |
 | `tool_name` | Tool名 |
 | `arguments` | Toolに渡す引数 |
 | `requested_at` | 呼び出し要求日時 |
 
-Tool Callは、Toolの実行結果とは独立して扱う。
+`tool_call_record_id`はデータ収集システムが管理するIDであり、`provider_tool_call_id`とは区別する。
 
-これにより、Tool選定・引数構築と、Tool実行の成否を区別して評価できる。
+#### Sequenceの定義
+
+`sequence`は、**Session内におけるToolの実際の実行順序**を表す。
+
+LLMがToolを要求した順序だけを意味するものではない。
+
+例えば、以下のような開発フローを記録する。
+
+```text
+Sequence 1: 元ファイルを読む
+       |
+       v
+Sequence 2: ファイルを変更する
+       |
+       v
+Sequence 3: テストを実行する
+       |
+       v
+Sequence 4: 変更内容を検証する
+       |
+       v
+Sequence 5: Commitする
+```
+
+前段の作業結果を次の作業が利用するような逐次的な開発フローを想定し、Toolの実行順序を学習・評価対象とする。
+
+Sequenceは、単に処理履歴を並べるためだけではなく、以下の評価に利用する。
+
+- 実行順序が適切だったか。
+- 不要なTool呼び出しが含まれていないか。
+- 必要なTool呼び出しが不足していないか。
+- 順序の変更によって処理効率を改善できるか。
+- 前段の処理結果を正しく利用しているか。
+
+Toolの並列実行は現時点の基本設計では対象とせず、逐次実行を前提とする。
+
+将来、並列実行を扱う必要が生じた場合は、Sequenceの意味を維持したまま、依存関係や実行時間を表現できるよう拡張する。
 
 ### 4.5 R05. Tool Result
 
@@ -203,16 +342,35 @@ Tool Callに対応する実際の実行結果を保存する。
 |---|---|
 | `tool_result_id` | Tool Resultの一意なID |
 | `session_id` | 所属Session |
-| `tool_call_id` | 対応するTool Call |
+| `tool_call_record_id` | 対応するTool CallのID |
+| `attempt_number` | 実行試行番号 |
 | `status` | 成功・失敗 |
 | `result` | 実行結果 |
 | `error` | エラー情報 |
 | `started_at` | 実行開始日時 |
 | `completed_at` | 実行終了日時 |
 
-Tool CallとTool Resultは原則1対1とする。
+Tool CallとTool Resultは、通常は1対1とする。
 
-将来、リトライや複数実行試行を扱う場合に備え、1つのTool Callに複数の実行結果を関連付けられる拡張性を考慮する。
+ただし、同一Tool Callに対してリトライが行われた場合、実行試行ごとに別のTool Resultを作成する。
+
+例：
+
+```text
+Tool Call T001
+    |
+    +-- Tool Result R001
+    |       +-- attempt_number: 1
+    |       +-- status: Failed
+    |
+    +-- Tool Result R002
+            +-- attempt_number: 2
+            +-- status: Succeeded
+```
+
+これにより、Toolの呼び出し要求と、実際の実行試行を区別して記録できる。
+
+Toolの再要求によって新しいTool Callが発生した場合は、別のTool Callとして記録する。
 
 ### 4.6 R06. Evaluation
 
@@ -236,9 +394,21 @@ Tool CallとTool Resultは原則1対1とする。
 
 評価対象はSessionだけに限定しない。
 
-Session、Interpretation、Tool Call、Tool Resultなどを評価対象として指定できるようにする。
+以下を評価対象として指定できるようにする。
+
+- Session
+- Model Interaction
+- Interpretation
+- Tool Call
+- Tool Result
 
 同じ対象に対する複数回の評価を許容する。
+
+失敗データについてもEvaluationを作成し、失敗の種類や程度を記録する。
+
+将来、失敗データを負例や選好学習用データとして利用できるようにする。
+
+なお、評価結果の数値表現や学習時の重み付け方法は、後続の評価データ構造および学習設計で決定する。
 
 ---
 
@@ -267,7 +437,7 @@ Session、Interpretation、Tool Call、Tool Resultなどを評価対象として
        |                      |
        v                      v
     Tool Call              Tool Call
-   tool_call_id           tool_call_id
+ tool_call_record_id   tool_call_record_id
        |                      |
        v                      v
    Tool Result             Tool Result
@@ -283,10 +453,13 @@ Session、Interpretation、Tool Call、Tool Resultなどを評価対象として
 | Session | Tool Call | 1対多 |
 | Session | Evaluation | 1対多 |
 | Model Interaction | Tool Call | 1対多 |
-| Tool Call | Tool Result | 原則1対1。将来1対多に拡張可能 |
+| Tool Call | Tool Result | 通常1対1。リトライ時は1対多 |
 | Evaluation | 評価対象 | `target_type`と`target_id`で指定 |
+| Session | Session | `parent_session_id`による親子関係（任意） |
 
 すべての子レコードは`session_id`を保持し、所属Sessionを識別できるようにする。
+
+Session間の親子関係は、追加情報を必要とする依頼など、複数Sessionにまたがる処理を関連付けるために使用する。
 
 ---
 
@@ -321,6 +494,26 @@ SQLのSELECTやJOINに近い考え方で、IDを使って関連レコードを�
 
 Raw Data自体は変更しない。
 
+### 6.2 学習データの採用条件
+
+Raw Dataが存在することや、Tool実行が成功したことだけを理由に、学習データとして採用してはならない。
+
+Dataset Builderは、学習用レコードの生成時に、少なくとも以下を考慮できる構造とする。
+
+- Sessionの実行状態
+- Evaluationの有無
+- 評価結果
+- 人間による承認状態
+- 失敗データか成功データか
+- データ品質検証の結果
+- 対象とする学習目的
+
+OCA自身が生成した出力と、評価によって学習利用が承認されたデータは区別する。
+
+失敗データは成功データと混同せず、負例や選好学習など、目的に適した形式に変換できるようにする。
+
+具体的な採用条件、評価値、重み付け方法は後続の設計工程で定義する。
+
 ---
 
 ## 7. データ管理上の原則
@@ -335,11 +528,13 @@ Raw Dataは原本として扱い、Dataset生成やSchema変換によって上�
 
 項目定義は原則として追加方式とする。
 
-過去項目の意味を変更する必要がある場合は、既存項目を残し、新しい項目を追加する。
+- 新しい項目は追加できる。
+- 既存項目の意味は変更しない。
+- 意味が異なる項目は新しい名前で追加する。
+- 項目の非採用は許容するが、Raw Dataからは削除しない。
+- 保持禁止情報は例外としてマスキング・削除する。
 
-Schemaで非採用になった項目も、Raw Dataから物理削除しない。
-
-ただし、個人情報・認証情報・秘密情報など、保持自体が許されない情報については、別途マスキング・削除規則を適用する。
+項目の説明や補足情報の改善は許容するが、既存データの意味に影響する変更は行わない。
 
 ### 7.3 SchemaとEvaluation Criteriaの分離
 
@@ -353,11 +548,31 @@ Schemaで非採用になった項目も、Raw Dataから物理削除しない。
 
 レコード間の関連付けはIDによって行い、配列内の位置やファイル内の行番号だけに依存しない。
 
+データ収集システムが発行する内部IDと、外部APIなどが発行するIDは区別する。
+
 ---
 
-## 8. 今後の設計工程
+## 8. Schema Versionの管理
 
-本仕様では基本的なレコードの種類と責務を定義した。
+本書のVersion 1.1は、レコードの種類、責務、関連付けを定義する論理データモデルのバージョンである。
+
+実際の保存形式、項目の型、必須条件などを定義する物理Schemaとは区別する。
+
+| バージョン | 対象 | 内容 |
+|---|---|---|
+| Document Version | 文書 | 仕様書そのものの変更履歴 |
+| Logical Schema Version | 論理構造 | レコードの種類・責務・関連付け |
+| Physical Schema Version | 物理構造 | JSON/YAML定義、型、必須条件、制約 |
+
+今回のv1.1ではLogical Schemaを確定する。
+
+Physical Schemaは後続の設計工程で定義する。
+
+---
+
+## 9. 今後の設計工程
+
+本仕様では基本的なレコードの種類と責務、関連付けを定義した。
 
 次の工程では、以下を順番に決定する。
 
@@ -367,21 +582,24 @@ Schemaで非採用になった項目も、Raw Dataから物理削除しない。
 | D02 | 項目の型 | String、Number、Boolean、Array、Objectなど |
 | D03 | 必須・任意 | 各項目の必須条件 |
 | D04 | ID仕様 | IDの生成方法と一意性 |
-| D05 | 時系列・順序 | Interaction、Tool Callなどの順序管理 |
+| D05 | 時系列・順序 | Interaction、Tool Call、Tool Resultなどの順序管理 |
 | D06 | Schema定義形式 | JSONまたはYAML |
 | D07 | JSONL保存構造 | レコード種別ごとの保存方法 |
-| D08 | Evaluation構造 | 評価基準・評価値・正解データの詳細 |
+| D08 | Evaluation構造 | 評価基準・評価値・失敗分類・正解データの詳細 |
 | D09 | データ検証 | 欠損・重複・不整合・破損への対応 |
 | D10 | プライバシー | マスキング・削除・保存対象の制御 |
+| D11 | Session間の関連付け | 追加情報を必要とする依頼のSession管理 |
+| D12 | 学習データ採用条件 | 成功・失敗データの分類と採用基準 |
 
 これらの詳細を決定した後、Schema Manager、Validator、Converter、Dataset Builderなどの実装仕様を策定する。
 
 ---
 
-## 9. バージョン履歴
+## 10. バージョン履歴
 
 | Version | Status | Description |
 |---|---|---|
-| 1.0 | Approved | 基本レコード構造、責務、関連付け、Dataset Builderの基本方針を定義 |
+| 1.0 | Superseded | 基本レコード構造、責務、関連付け、Dataset Builderの基本方針を定義 |
+| 1.1 | Approved | Interpretationの責務、Tool Sequence、Sessionの単位と関連付け、失敗データの扱い、Schema Versionの意味を明確化 |
 
-**本書はOCA Learning Data Betaにおけるデータ構造の基礎仕様であり、個々のフィールドの型・必須条件・詳細な制約は後続の設計工程で確定する。**
+**本書はOCA Learning Data Betaにおける論理データモデルの基礎仕様であり、個々のフィールドの型・必須条件・詳細な制約は後続の設計工程で確定する。**
