@@ -2,12 +2,12 @@
 
 # Data Schema Specification
 
-- **Document Version**: 1.6.1
-- **Logical Schema Version**: 1.6.1
+- **Document Version**: 1.6.2
+- **Logical Schema Version**: 1.6.2
 - **Physical Schema Version:** TBD
 - **Status:** Draft
 - **Project:** OCA Learning Data Beta
-- **Previous Version:** 1.5.1
+- **Previous Version:** 1.6.1
 - **Purpose:**
   OCAの実行過程と成果物を構造化して記録し、人間による評価・検証を通じて、将来の教師あり学習およびモデル品質改善に再利用可能なデータセットを継続的に構築する。
 
@@ -156,6 +156,8 @@ Sessionが成立するためには、少なくとも以下が確定している�
 Confirmed PromptはR00のSessionメタデータとして保存する。Session成立後にLLMへ送信する各リクエストの全文、messages、Tool定義、モデルパラメータ等はLearning Dataに保存しない。
 
 ### 3.4 Session内の処理ライフサイクル
+
+Learning Mode Allにおけるライフサイクルを示す
 
 ```text
 [ユーザーから依頼を受領]
@@ -355,7 +357,7 @@ Session成立前の対話はR00に保存する。Session成立後にLLMが生成
 
 Learning ModeがAllの場合は、対象となるR02およびR03に対して中間評価を取得する。ResultOnlyでは中間評価を取得しない。
 
-Session終了時にR00～R03を確定する。ユーザーが最終評価を実施した場合はR04を追加し、Raw Data全体を確定する。最終評価が実施されない場合も、R00～R03のみでRaw Data全体を確定できる。
+Session終了時に、生成済みのR00〜R03を確定する。ユーザーが最終評価を実施した場合はR04を追加し、Raw Data全体を確定する。最終評価が実施されない場合も、R00～R03のみでRaw Data全体を確定できる。
 
 Session成立前の対話はR00に保存する。Session成立後にLLMが生成した応答はR02に保存する。
 
@@ -502,7 +504,20 @@ Sessionの実行履歴を収集する。
 
 Sessionの実行履歴を収集する。
 
-要件分析・定義、Interpretation、Tool Callingなどの中間段階でユーザーに評価を求める。評価結果は対応するR01〜R03レコードの中間評価フィールドに保存する。評価がまだ行われていない場合はNULLとする。
+要件分析・定義、Interpretation、Tool Callingなどの中間段階でユーザーに評価を求める。評価結果は対応するR02またはR03レコードの中間評価フィールドに保存する。評価がまだ行われていない場合はNULLとする。
+
+R03のTasksとR02のtool_callsは、それぞれ異なる能力を評価するための独立した情報として扱う。
+
+- R03の評価では、ユーザーの依頼を正しく理解し、適切なRequirementsおよびTasksを設計できているかを評価する。
+- R02の評価では、生成されたTool Calling要求が適切なTool選択および引数になっているかを評価する。
+
+また、R02のTool Calling要求は、R03のRequirementsおよびTasksとの整合性も評価対象とする。
+
+例えば、R03の計画が適切であるにもかかわらず、R02のTool Calling要求がその計画に適合していない場合、R03の評価とR02の評価を分け、R02に対して負の評価を行えるものとする。
+
+R03とR02はどちらか一方を優先する関係ではなく、それぞれ独立して重要な評価対象である。
+
+要件分析・定義、Interpretation、Tool Callingなどの中間段階でユーザーに評価を求める。
 
 中間評価は1レコードにつき最大1回とする。評価後に内容を修正する場合は、新しいレコードを作成し、既存レコードを上書きしない。
 
@@ -525,7 +540,7 @@ ResultOnlyおよびAllでは、R00の`learning_mode`に選択されたモード�
 | R00 | Session Context | Session ID、共通メタデータ、Session成立前の対話、Confirmed Prompt |
 | R01 | Session | Sessionの状態・開始・終了・Git情報 |
 | R02 | Model Response | Session成立後にLLMが生成した応答内容 |
-| R03 | Interpretation | OCAによる依頼の解釈結果およびTool Callingに関する情報 |
+| R03 | Interpretation | OCAによる依頼の解釈結果、要件・制約・タスク |
 | R04 | Evaluation | Session全体と最終成果物に対する人間の評価 |
 
 各レコードは固有の`record_id`を持つ。すべてのレコードは共通の`session_id`を保持する。
@@ -814,7 +829,7 @@ Sessionの処理状態と評価結果は独立している。NormalCompletedで�
 
 R04はSession終了後、ユーザーが最終成果物評価を実施した場合に追加する。
 
-ユーザーが最終評価を実施しない場合はR04を生成しない。この場合、R00〜R03のみでRaw Data全体を確定する。
+ユーザーが最終評価を実施しない場合はR04を生成しない。この場合、生成済みのR00〜R03のみでRaw Data全体を確定する。
 
 最終評価の有無にかかわらず、Session終了後のRaw Data確定処理は完了できるものとする。
 
@@ -922,11 +937,13 @@ R02のModel ResponseはLLMが生成した出力として利用できる。特に
 
 R03は、OCAによるRequirements、Constraints、Tasksおよび実行順序の構造化された解釈として利用する。
 
-Dataset Bでは、R03のRequirementsおよびTasksを文脈情報として利用し、R02の`tool_calls`から実際のTool選択および呼び出し順序を取得できる。
+Dataset Bでは、R03のRequirementsおよびTasksを文脈情報として利用し、R02のtool_callsからLLMが生成したTool選択要求および呼び出し順序を取得できる。
 
-Dataset Cでは、R02の`tool_calls`からTool名と引数の対応関係を取得できる。
+ただし、R02の`tool_calls`はLLMが生成した要求を示すものであり、Toolの実行成功や実際の実行完了を保証するものではない。
 
-このように、R02はLLMが生成した実際のTool Calling要求、R03はOCAが構造化した要件・タスクの情報として、責務を分離して利用する。両者は学習目的に応じて関連付けて採用できる。
+Dataset Cでは、R02のtool_callsからLLMが生成したTool名および引数を取得する。
+
+これらはLLMが生成したTool呼び出し要求の情報であり、Dispatcherによる受理・実行後の情報やToolの実行結果を示すものではない。
 
 ### 6.2 学習データの採用条件
 
@@ -961,7 +978,7 @@ Learning Dataの収集対象はSession開始時に選択されたLearning Mode�
 
 Session中は確定した情報を追加・更新できる。
 
-Session終了時にR00〜R03を確定する。
+Session終了時に、生成済みのR00〜R03を確定する。
 
 その後、最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
 
