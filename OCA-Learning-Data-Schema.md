@@ -159,36 +159,203 @@ Confirmed PromptはR00のSessionメタデータとして保存する。Session�
 
 ```text
 [ユーザーから依頼を受領]
-          |
-          v
+           |
+           v
 [Learning Modeを選択]
-          |
-          v
+           |
+           v
 [Session IDを発行]
-          |
-          v
+           |
+           +--------------------------------+
+           | Learning ModeがNone以外        |
+           v                                |
+[R00・R01の管理を開始]                      |
+           |                                |
+           +--------------------------------+
+           |
+           v
 [Git Working TreeのClean確認]
-          |
-          +---- Cleanではない
-          |        |
-          |        v
-          |   [ユーザーにCleanを要求]
-          |        |
-          |        v
-          |   [Clean確認が取れるまでSession開始不可]
-          |
-          +---- Cleanである
-                   |
-                   v
-          [Git HEADを取得]
-                   |
-                   v
-          [Learning ModeがNone以外なら
-           Baseline Commit SHAを記録]
-                   |
-                   v
+           |
+           +---- Cleanではない
+           |        |
+           |        v
+           |   [ユーザーにCleanを要求]
+           |        |
+           |        v
+           |   [同一Session IDで待機]
+           |        |
+           |        +---- Clean確認成功 ----+
+           |        |                       |
+           |        +---- ユーザーが中断     |
+           |                 |               |
+           |                 v               |
+           |          [Interrupted]          |
+           |          [Baselineなし]         |
+           |          [復元しない]           |
+           |                                 |
+           +---- Cleanである ----------------+
+                    |
+                    v
+       [Learning ModeがNone以外か]
+                    |
+          +---------+---------+
+          |                   |
+         Yes                  No
+          |                   |
+          v                   v
+ [Git HEADを取得]       [Baseline取得なし]
+          |                   |
+          v                   |
+ [Baseline Commit SHA記録]    |
+          |                   |
+          +---------+---------+
+                    |
+                    v
              [要件・目的の分析]
+                    |
+                    v
+              [曖昧さの検出]
+                    |
+          +---------+---------+
+          |                   |
+        曖昧あり             曖昧なし
+          |                   |
+          v                   |
+   [追加情報をユーザーに要求] |
+          |                   |
+          v                   |
+   [回答をR00に記録]           |
+          |                   |
+          +---- 分析に戻る ----+
+                    |
+                    v
+          [Confirmed Prompt確定]
+                    |
+                    v
+              [Session成立]
+                    |
+                    v
+        [ToolCallingTaskを設計]
+                    |
+                    v
+       [Tool実行シーケンスを確定]
+                    |
+                    v
+                     [LLMを呼び出す]
+                    |
+                    v
+       [LLM応答をR02に記録]
+                    |
+                    v
+       [Learning ModeがAllか]
+                    |
+          +---------+---------+
+          |                   |
+         Yes                  No
+          |                   |
+          v                   |
+     [R02を評価]               |
+          |                   |
+          +---------+---------+
+                    |
+                    v
+       [OCAの解釈をR03に記録]
+                    |
+                    v
+       [Learning ModeがAllか]
+                    |
+          +---------+---------+
+          |                   |
+         Yes                  No
+          |                   |
+          v                   |
+     [R03を評価]               |
+          |                   |
+          +---------+---------+
+                    |
+                    v
+       [確定済みシーケンスに従い]
+               [Toolを実行]
+                    |
+                    v
+       [次の処理が必要か判定]
+                    |
+          +---------+---------+
+          |                   |
+         Yes                  No
+          |                   |
+          +---- LLM呼び出しへ  |
+                              v
+                       [成果物を検証]
+                              |
+                              v
+                       [処理結果を判定]
+                              |
+              +---------------+---------------+
+              |               |               |
+          正常に完了      異常により失敗    意図的に中断
+              |               |               |
+              v               v               v
+      [NormalCompleted] [AbnormalEnded]  [Interrupted]
+              |               |               |
+              +---------------+---------------+
+                              |
+                              v
+                 [Learning ModeがNone以外か]
+                              |
+                    +---------+---------+
+                    |                   |
+                   Yes                  No
+                    |                   |
+                    v                   v
+             [NormalCompletedか]  [Git復元管理なし]
+                    |
+          +---------+---------+
+          |                   |
+         Yes                  No
+          |                   |
+          v                   v
+     [Git Commit]       [Baselineが存在するか]
+     [SHAを記録]                |
+                         +------+------+
+                         |             |
+                        Yes            No
+                         |             |
+                         v             v
+                  [Baselineへ復元] [復元しない]
+                         |             |
+                         +------+------+
+                                |
+                                v
+                     [R00～R03を確定]
+                                |
+                                v
+                     [最終評価を行うか]
+                                |
+                       +--------+--------+
+                       |                 |
+                      Yes                No
+                       |                 |
+                       v                 |
+                 [R04を作成]             |
+                       |                 |
+                       +--------+--------+
+                                |
+                                v
+                       [Raw Data全体を確定]
 ```
+
+Session IDはユーザーから依頼を受領した時点で発行する。Git Working TreeのClean確認に失敗した場合も、同一依頼に対するSession管理単位は維持する。ユーザーがCleanにするまで同一Session IDで待機し、Clean確認成功後に後続処理へ進む。
+
+Clean確認待機中にユーザーが処理を中断した場合は、Session不成立としてInterruptedで終了する。この場合、Baselineは未取得であるため、Git復元処理は実行しない。
+
+Git Working TreeのClean確認は、Learning Modeにかかわらず必須とする。ただし、Learning ModeがNoneの場合はLearning Dataを収集しないため、Baseline Commit SHAの取得・保存は行わない。
+
+Session成立前の対話はR00に保存する。Session成立後にLLMが生成した応答はR02に保存し、OCAが生成した構造化された解釈はR03に保存する。
+
+Learning ModeがAllの場合は、対象となるR02およびR03に対して中間評価を取得する。ResultOnlyでは中間評価を取得しない。
+
+Session終了時にR00～R03を確定する。ユーザーが最終評価を実施した場合はR04を追加し、Raw Data全体を確定する。最終評価が実施されない場合も、R00～R03のみでRaw Data全体を確定できる。
 
 Session成立前の対話はR00に保存する。Session成立後にLLMが生成した応答はR02に保存する。
 
@@ -220,7 +387,11 @@ Task C: 検証する
 
 Session中にTool選択または実行計画の修正が必要になった場合は、現在のSessionをInterruptedとして終了する。修正後の計画は新しいSessionで実行する。Sessionを継続したまま計画やシーケンスを変更してはならない。
 
-Interruptedの場合は、Session開始時に記録したBaseline CommitへWorking Treeを復元する。ただし、Learning ModeがNoneの場合の復元はユーザーが手動で行う。
+Interruptedの場合は、Learning ModeがNone以外であり、Baseline Commit SHAが確定している場合に限り、Baseline CommitへWorking Treeを復元する。
+
+Baseline Commit SHAが未確定の場合は、復元処理を実行してはならない。特に、Git Working TreeのClean確認に失敗した状態でSessionがInterruptedとなった場合は、ユーザーの既存変更を保護するため、Git復元操作を一切実行しない。
+
+Learning ModeがNoneの場合は、本仕様に基づくBaseline情報の保存および復元管理を行わない。必要な復元はユーザーが手動で行う。
 
 ### 3.6 Sessionの終了状態
 
@@ -237,11 +408,13 @@ Sessionの状態は以下の3種類とする。
 Learning ModeがNone以外の場合、以下のように扱う。
 
 - `NormalCompleted`の場合、Sessionの成果物をGit Commitし、そのSHAを記録する。
-- `AbnormalEnded`の場合、Git CommitせずBaseline Commitへ復元する。
-- `Interrupted`の場合、Git CommitせずBaseline Commitへ復元する。
-- Session不成立の場合もInterruptedとして扱い、Baseline Commitへ復元する。
+- `AbnormalEnded`の場合、Baseline Commit SHAが確定していれば、Git CommitせずBaseline Commitへ復元する。
+- `Interrupted`の場合、Baseline Commit SHAが確定していれば、Git CommitせずBaseline Commitへ復元する。
+- Session不成立の場合もInterruptedとして扱う。ただし、Baseline Commit SHAが未確定の場合は復元しない。
 
-したがって、NormalCompleted以外のすべての終了状態でBaseline Commitへの復元を行う。
+Baseline Commit SHAがNULLの場合は、いかなる終了状態であってもBaselineへの復元処理を実行してはならない。
+
+特に、Git Working TreeのClean確認に失敗した状態でSessionがInterruptedとなった場合は、Baselineが存在しないため復元しない。これはユーザーの既存変更を保護するための例外である。
 
 Learning ModeがNoneの場合はLearning Dataを収集しないため、本仕様に基づくBaseline情報の保存や復元管理は行わない。必要な復元はユーザーが手動で行う。
 
@@ -443,30 +616,41 @@ Session成立前に処理が終了した場合も、Session管理単位は存在
 
 Session不成立の場合は`status`を`Interrupted`とし、`interruption_reason`にSession不成立の理由を記録する。`started_at`はNULLとする。
 
-Git Working TreeのClean確認に失敗した場合もSessionを開始しない。ユーザーにCleanを要求し、Clean確認が成功するまでSession開始処理を進めない。
+Git Working TreeのClean確認に失敗した場合はSessionを成立させず、ユーザーにWorking TreeをCleanにするよう要求する。
 
-Clean確認に失敗した場合、Baseline Commit SHAは取得・記録しない。また、ユーザーの既存変更を保護するため、本仕様に基づくBaselineへの復元処理を実行してはならない。
+この場合、Session IDは維持し、ユーザーがCleanにするまで同一Session管理単位で待機する。Clean確認が成功した場合は、同一Session IDのまま後続処理へ進む。
+
+Clean確認待機中にユーザーが処理を中断または終了した場合は、Session不成立としてInterruptedで終了する。この場合、`started_at`はNULLとし、`completed_at`に管理単位の終了日時を記録する。
+
+Clean確認に失敗した場合、Baseline Commit SHAは取得・記録しない。また、ユーザーの既存変更を保護するため、Baselineへの復元処理を実行してはならない。
 
 `started_at`はSessionが成立した日時を示す。`completed_at`はNormalCompleted、AbnormalEnded、Interruptedのいずれの場合も、Session管理単位の終了日時を示す。
 
 R01はSession ID発行後に作成し、Sessionの処理状態が確定するまで必要な情報を更新する。
 
-Session実行中は`status`をNULLとする。Session終了時にNormalCompleted、AbnormalEnded、Interruptedのいずれかを設定する。
+Session管理単位が継続中である間は`status`をNULLとする。これには、Git Working TreeのClean確認待機中およびSession成立前の要件・目的の確認中も含む。
+
+Session管理単位が終了した時点で、NormalCompleted、AbnormalEnded、Interruptedのいずれかを設定する。
 
 Sessionが終了するまでは`completed_at`をNULLとする。
 
 NormalCompletedの場合は成果物のGit Commitを実施し、そのCommit SHAを`final_commit_sha`に記録する。
 
-AbnormalEndedまたはInterruptedの場合はGit Commitを実施せず、Baseline Commitへ復元する。`final_commit_sha`はNULLとする。
+AbnormalEndedまたはInterruptedの場合はGit Commitを実施せず、`final_commit_sha`はNULLとする。
 
-`baseline_commit_sha`は、Git Working TreeのClean確認が成功した後に取得したGit HEADを記録する。
+Learning ModeがNone以外であり、`baseline_commit_sha`が確定している場合はBaseline Commitへ復元する。`baseline_commit_sha`がNULLの場合は復元処理を実行しない。
+
+`baseline_commit_sha`は、Learning ModeがNone以外であり、Git Working TreeのClean確認が成功した後に取得したGit HEADを記録する。
 
 Clean確認が成功する前のGit HEADはBaselineとして採用してはならない。
 
-Baselineの取得・記録はSession成立より前に行う。これにより、Session成立前の不成立やSession成立後の異常終了・中断でも、Session開始時点の状態へ復元できるようにする。
+Baselineの取得・記録はSession成立より前に行う。これにより、Session成立前の不成立やSession成立後の異常終了・中断でも、Clean確認成功時点の状態へ復元できるようにする。
 
-Git Working TreeのClean確認はSession開始の必須条件である。未Commit変更が存在する場合はユーザーにCleanを要求し、確認が成功するまでSessionを開始してはならない。
+Git Working TreeのClean確認は、Learning ModeにかかわらずSession開始の必須条件である。未Commit変更が存在する場合はユーザーにCleanを要求し、確認が成功するまでSessionを成立させてはならない。
 
+Clean確認に失敗した場合は、同一Session IDを維持したままClean確認の成功を待つ。ユーザーが処理を中断または終了した場合はInterruptedとするが、Baselineが未確定であるため復元処理は行わない。
+
+Learning ModeがNoneの場合はBaseline Commit SHAを取得・記録しない。
 Learning ModeがNoneの場合はRaw Dataを収集しないため、本レコードも生成しない。
 
 ### 4.3 R02. Model Response
@@ -556,7 +740,9 @@ NULLは未評価を意味し、Passやユーザー承認を意味しない。
 
 OCAがConfirmed Promptをどのように解釈し、どのような要件・制約・タスクに分解したかを記録する。
 
-また、Tool Callingに関する情報も本レコードに統合して保持する。Tool Callingを独立したRaw Dataレコードとして定義しない。
+Tool Calling要求はLLMが生成した出力であるため、R02の`tool_calls`に保存する。R03にはTool Calling要求そのものを重複して保存しない。
+
+R03の`tasks`は、OCAが解釈・分解したタスクおよび実行順序を保持する。実際にLLMが生成したTool名および引数とは区別する。
 
 項目候補：
 
@@ -732,7 +918,15 @@ SQLのSELECTやJOINに近い考え方で、IDを使って関連レコードを�
 
 同一のRaw Dataから複数種類のDatasetを生成できること。学習目的に応じて必要なレコードだけを抽出し、Training Recordとして再構成する。Raw Data自体は変更しない。
 
-R02のModel ResponseはLLMが生成した出力として利用できる。R03は、その応答を根拠とした構造化された解釈およびTool Callingに関する情報として利用できる。両者は学習目的に応じて別々に採用できる。
+R02のModel ResponseはLLMが生成した出力として利用できる。特に、Tool SelectionおよびTool Argumentsの学習では、R02の`tool_calls`を実際にLLMが生成したTool名および引数のデータソースとして利用する。
+
+R03は、OCAによるRequirements、Constraints、Tasksおよび実行順序の構造化された解釈として利用する。
+
+Dataset Bでは、R03のRequirementsおよびTasksを文脈情報として利用し、R02の`tool_calls`から実際のTool選択および呼び出し順序を取得できる。
+
+Dataset Cでは、R02の`tool_calls`からTool名と引数の対応関係を取得できる。
+
+このように、R02はLLMが生成した実際のTool Calling要求、R03はOCAが構造化した要件・タスクの情報として、責務を分離して利用する。両者は学習目的に応じて関連付けて採用できる。
 
 ### 6.2 学習データの採用条件
 
@@ -813,17 +1007,23 @@ R03は必要に応じて`source_response_record_id`によって根拠となっ�
 
 Session中に学習環境・実行環境が変更されないことを前提とする。環境情報はR00に保存し、R01〜R04には重複して保存しない。
 
-Git Working TreeのClean確認はSession開始の必須条件とする。
+Git Working TreeのClean確認は、Learning ModeにかかわらずSession開始の必須条件とする。
 
-未Commit変更が存在する場合は、ユーザーにWorking TreeをCleanにするよう要求する。Clean確認が成功するまでSessionを開始してはならない。
+未Commit変更が存在する場合は、ユーザーにWorking TreeをCleanにするよう要求する。Clean確認が成功するまでSessionを成立させてはならない。
 
-Git Baseline Commit SHAは、Clean確認が成功した後に取得したGit HEADを記録する。Clean確認前のGit HEADをBaselineとして採用してはならない。
+Clean確認に失敗した場合は、同一Session IDを維持したままClean確認の成功を待つ。ユーザーが処理を中断または終了した場合はInterruptedとする。
 
-Baseline Commit SHAはR01に保存する。ただし、Learning ModeがNoneの場合はLearning Dataを収集しないため、Baseline情報を保存しない。
+Git Baseline Commit SHAは、Learning ModeがNone以外であり、Clean確認が成功した後に取得したGit HEADを記録する。Clean確認前のGit HEADをBaselineとして採用してはならない。
+
+Baseline Commit SHAはR01に保存する。ただし、Learning ModeがNoneの場合はLearning Dataを収集しないため、Git HEADの取得およびBaseline情報の保存を行わない。
 
 Clean確認に失敗した場合はBaselineを取得せず、ユーザーの既存変更を保護するためBaselineへの復元処理も実行しない。
 
-NormalCompleted以外のすべての終了状態では、記録されたBaseline Commitへ復元する。ただし、Learning ModeがNoneの場合はLearning Dataを収集せず、復元はユーザーが手動で行う。
+NormalCompleted以外の終了状態では、Learning ModeがNone以外であり、Baseline Commit SHAが確定している場合に限り、記録されたBaseline Commitへ復元する。
+
+Baseline Commit SHAが未確定の場合は復元処理を実行してはならない。特にClean確認失敗後にSessionがInterruptedとなった場合は、ユーザーの既存変更を保護するため復元しない。
+
+Learning ModeがNoneの場合は、本仕様に基づくBaseline情報の保存および復元管理を行わない。必要な復元はユーザーが手動で行う。
 
 復元対象の詳細と実装上の例外はRuntime仕様で定義する。
 
@@ -877,6 +1077,7 @@ R00には、当該SessionのRaw Dataが準拠するLogical Schema Versionおよ�
 | 1.5.1 | Superseded | LLM通信ログ全体の保存を廃止し、Session成立後にLLMが生成した全応答内容をR02 Model Responseとして保存する構造に変更。入力プロンプトと共通メタデータをR00へ集約。R03 InterpretationおよびR04 Tool Callを維持し、R02〜R04の時系列リンクと応答参照を定義。中間評価をR01〜R04の各該当レコードにNULL許容で保持し、R05をSession最終評価専用として整理。Learning Mode、Session成立後のTool選択、異常終了・中断時のBaseline復元、Schema Version管理および設計工程一覧を整合化 |
 | 1.6 | Draft | Raw Dataの確定を二段階に変更し、Session終了時にR00〜R03を確定、最終評価後にR04を追加して全体を確定する構造に変更。中間評価を1レコードにつき最大1回とし、既存レコードの上書きを禁止。R01のSession実行中statusをNULLと定義。Session開始前のGit Working Tree Clean確認を明記。R02の応答フィールドをOllama APIのcontent / tool_calls / thinkingに合わせて再定義。旧R04 Tool CallをR03 Interpretationに統合し、旧R05 EvaluationをR04へ繰り上げ。TaskおよびToolの実行順序は確定したシーケンスに従うことを明記。NoneではLearning Dataを収集せず、復元はユーザーが手動で行う方針を反映 |
 | 1.6.1 | Draft | R02とR03のTool Calling情報の重複を解消し、Tool Calling要求をR02のtool_callsに一本化。R03のtool_callingを削除。R01の中間評価を削除。Git Working TreeのClean確認をSession開始の必須条件として明確化し、Clean確認成功後のGit HEADのみをBaselineとして採用する定義に変更。Clean確認失敗時はSessionを開始せず、Baseline取得・復元を行わない方針を追加。最終評価未実施の場合もR00〜R03のみでRaw Data全体を確定できるよう修正 |
+| 1.6.2 | Draft | Git Working TreeのClean確認失敗時も同一Session IDを維持して待機するSession Lifecycleを定義。Clean確認待機中に中断した場合のSession状態をInterruptedとし、Baseline未確定時の復元を禁止。Learning Mode NoneではGit HEADの取得も行わない方針を明確化。3.4のSession Lifecycleを全工程にわたるフローとして再構成。R03からTool Calling情報の責務を除外し、R02 tool_callsとの責務分担を明確化。Dataset B/CにおけるTool SelectionおよびTool Argumentsのデータソースを明確化 |
 
 ------------------------------------------------------------------------
 
