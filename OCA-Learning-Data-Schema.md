@@ -2,8 +2,8 @@
 
 # Data Schema Specification
 
-- **Document Version:** 1.6
-- **Logical Schema Version:** 1.6
+- **Document Version**: 1.6.1
+- **Logical Schema Version**: 1.6.1
 - **Physical Schema Version:** TBD
 - **Status:** Draft
 - **Project:** OCA Learning Data Beta
@@ -39,11 +39,15 @@ Sessionの失敗や中断を自動的に学習用負例として扱ってはな�
 
 Raw DataはSessionの処理中に生成・更新・上書きされる。
 
-Session終了時にR00〜R03のRaw Dataを確定する。その後、最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
+Session終了時にR00〜R03のRaw Dataを確定する。
 
-R04の追加後は、Raw Data全体を原則として変更しない。
+その後、最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
 
-Training RecordはDataset BuilderによってRaw Dataから生成する。Training Recordの生成・変換によってRaw Dataを変更してはならない。
+最終成果物評価を実施しない場合は、R00〜R03のみでRaw Data全体を確定する。
+
+R04の存在はRaw Data全体の確定条件ではない。R04は最終評価を実施したことを示すレコードであり、評価未実施の場合は生成しない。
+
+Raw Data全体の確定後は、原則として変更しない。
 
 ### 2.2 Sessionを中心としたレコード管理
 
@@ -165,68 +169,25 @@ Confirmed PromptはR00のSessionメタデータとして保存する。Session�
           v
 [Git Working TreeのClean確認]
           |
-          v
-[Git Baselineを確定]
-          |
-          v
-[要件・目的の分析]
-          |
-          v
-[情報不足・曖昧さの検出]
-          |
-          +---- 不足あり
+          +---- Cleanではない
           |        |
           |        v
-          |   [追加情報を要求]
+          |   [ユーザーにCleanを要求]
           |        |
           |        v
-          |   [ユーザーの回答]
-          |        |
-          |        +----> [要求・目的の再分析]
+          |   [Clean確認が取れるまでSession開始不可]
           |
-          +---- 不足なし
+          +---- Cleanである
                    |
                    v
-             [Confirmed Prompt]
+          [Git HEADを取得]
                    |
                    v
-              [Session成立]
+          [Learning ModeがNone以外なら
+           Baseline Commit SHAを記録]
                    |
                    v
-          [ToolCallingTaskの設計]
-                   |
-                   v
-          [実行シーケンスの確定]
-                   |
-                   v
-              [Tool選択]
-                   |
-                   v
-              [Tool実行]
-                   |
-                   v
-             [成果物生成]
-                   |
-                   v
-                [検証]
-                   |
-                   v
-              [最終応答]
-                   |
-                   v
-              [Session終了]
-                   |
-                   v
-          [R00〜R03の確定]
-                   |
-                   v
-            [最終成果物評価]
-                   |
-                   v
-             [R04の追加]
-                   |
-                   v
-           [Raw Data全体の確定]
+             [要件・目的の分析]
 ```
 
 Session成立前の対話はR00に保存する。Session成立後にLLMが生成した応答はR02に保存する。
@@ -473,15 +434,18 @@ Schema Version、OCA Version、Collector Version、実行環境などの共通�
 | `started_at` | Session成立日時 |
 | `completed_at` | Session管理単位の終了日時 |
 | `interruption_reason` | 中断理由 |
-| `baseline_commit_sha` | Session ID発行時に確定したBaseline Commit SHA |
+| `baseline_commit_sha` | Clean確認成功後に取得したBaseline Commit SHA |
 | `final_commit_sha` | NormalCompleted時の最終Commit SHA |
-| `intermediate_evaluation` | R01に対する中間評価。未評価の場合NULL |
 
 `session_id`はR00と共通のIDである。
 
 Session成立前に処理が終了した場合も、Session管理単位は存在するため、R01を作成して状態を記録する。
 
-Session不成立の場合は`status`を`Interrupted`とし、`interruption_reason`に要件・目的を確定できなかった旨を記録する。`started_at`はNULLとする。
+Session不成立の場合は`status`を`Interrupted`とし、`interruption_reason`にSession不成立の理由を記録する。`started_at`はNULLとする。
+
+Git Working TreeのClean確認に失敗した場合もSessionを開始しない。ユーザーにCleanを要求し、Clean確認が成功するまでSession開始処理を進めない。
+
+Clean確認に失敗した場合、Baseline Commit SHAは取得・記録しない。また、ユーザーの既存変更を保護するため、本仕様に基づくBaselineへの復元処理を実行してはならない。
 
 `started_at`はSessionが成立した日時を示す。`completed_at`はNormalCompleted、AbnormalEnded、Interruptedのいずれの場合も、Session管理単位の終了日時を示す。
 
@@ -495,23 +459,15 @@ NormalCompletedの場合は成果物のGit Commitを実施し、そのCommit SHA
 
 AbnormalEndedまたはInterruptedの場合はGit Commitを実施せず、Baseline Commitへ復元する。`final_commit_sha`はNULLとする。
 
-`baseline_commit_sha`はSession ID発行時点のGit HEADを記録する。Session不成立を含むすべての異常終了・中断で復元できるよう、Baselineの確定はSession成立より前に行う。
+`baseline_commit_sha`は、Git Working TreeのClean確認が成功した後に取得したGit HEADを記録する。
 
-Session開始前にGit Working TreeがCleanであることを確認する。未Commit変更が存在する状態ではSessionを開始してはならない。
+Clean確認が成功する前のGit HEADはBaselineとして採用してはならない。
+
+Baselineの取得・記録はSession成立より前に行う。これにより、Session成立前の不成立やSession成立後の異常終了・中断でも、Session開始時点の状態へ復元できるようにする。
+
+Git Working TreeのClean確認はSession開始の必須条件である。未Commit変更が存在する場合はユーザーにCleanを要求し、確認が成功するまでSessionを開始してはならない。
 
 Learning ModeがNoneの場合はRaw Dataを収集しないため、本レコードも生成しない。
-
-#### intermediate_evaluation
-
-`intermediate_evaluation`は、R01のSession状態・ライフサイクルに関する中間評価を保持する。
-
-- Allでユーザーが評価した場合は、その評価結果を保存する。
-- ResultOnlyでは評価を求めず、NULLとする。
-- まだ評価されていない場合はNULLとする。
-
-中間評価は1レコードにつき最大1回とする。評価済みのR01を上書きしてはならない。
-
-NULLは未評価を意味し、Passやユーザー承認を意味しない。
 
 ### 4.3 R02. Model Response
 
@@ -596,7 +552,7 @@ NULLは未評価を意味し、Passやユーザー承認を意味しない。
 
 ### 4.4 R03. Interpretation
 
-**責務：Session成立後、Confirmed Promptに基づいてOCAが生成した要件・制約・タスクの構造化された解釈、およびTool Callingに関する情報を記録する。**
+**責務：Session成立後、Confirmed Promptに基づいてOCAが生成した要件・制約・タスクの構造化された解釈を記録する。**
 
 OCAがConfirmed Promptをどのように解釈し、どのような要件・制約・タスクに分解したかを記録する。
 
@@ -615,7 +571,6 @@ OCAがConfirmed Promptをどのように解釈し、どのような要件・制�
 | `tasks` | 分解したタスクおよび実行順序 |
 | `assumptions` | OCAが置いた仮定 |
 | `ambiguities` | 解釈できなかった点 |
-| `tool_calling` | OCAが選定したToolおよび引数に関する情報 |
 | `created_at` | 作成日時 |
 | `intermediate_evaluation` | R03に対する中間評価。未評価の場合NULL |
 
@@ -624,20 +579,6 @@ Interpretationは1つのSessionに複数存在することを許容する。過�
 本レコードにはOCA自身が生成した解釈のみを保存する。人間が修正した内容や正解として作成した解釈を混在させない。
 
 `source_response_record_id`は、解釈の根拠となったR02を参照する。対応するR02が存在しない場合はNULLを許容する。
-
-#### tool_calling
-
-`tool_calling`には、OCAが選定したToolおよびそのToolに渡す引数に関する情報を保持する。
-
-Tool Calling要求の元となったLLM応答はR02に保存する。R03では、OCAによる解釈・選定結果としてTool Calling情報を保持する。
-
-`source_response_record_id`によって、Tool Calling情報の根拠となったR02を追跡できるようにする。
-
-Tool実行基盤の内部的な試行やTool Resultは保存対象外とする。
-
-Toolの実行成功・失敗や返却内容を記録するものではない。
-
-Tool Calling要求の生成元であるLLM応答と、OCAのInterpretationおよびTool選定情報は、それぞれの責務に従って管理する。
 
 #### intermediate_evaluation
 
@@ -685,7 +626,11 @@ Sessionの処理状態と評価結果は独立している。NormalCompletedで�
 
 1つのSessionに対してR04は最大1レコードとする。R04は最終評価専用であり、中間評価を保存しない。
 
-R04はSession終了後の最終成果物評価が完了した段階で追加する。
+R04はSession終了後、ユーザーが最終成果物評価を実施した場合に追加する。
+
+ユーザーが最終評価を実施しない場合はR04を生成しない。この場合、R00〜R03のみでRaw Data全体を確定する。
+
+最終評価の有無にかかわらず、Session終了後のRaw Data確定処理は完了できるものとする。
 
 #### 評価対象の範囲
 
@@ -820,11 +765,15 @@ Learning Dataの収集対象はSession開始時に選択されたLearning Mode�
 
 ### 7.1 Raw Dataの保護
 
-Raw Dataは原本として扱い、Dataset生成やSchema変換によって上書きしない。変換結果は別の出力として生成する。
-
 Session中は確定した情報を追加・更新できる。
 
-Session終了時にR00〜R03を確定する。その後、最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
+Session終了時にR00〜R03を確定する。
+
+その後、最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
+
+最終成果物評価を実施しない場合は、R00〜R03のみでRaw Data全体を確定する。
+
+R04の存在はRaw Data全体の確定条件ではない。
 
 Raw Data全体の確定後は原則変更しない。
 
@@ -864,11 +813,17 @@ R03は必要に応じて`source_response_record_id`によって根拠となっ�
 
 Session中に学習環境・実行環境が変更されないことを前提とする。環境情報はR00に保存し、R01〜R04には重複して保存しない。
 
-Session開始前にGit Working TreeがCleanであることを確認する。未Commit変更が存在する状態ではSessionを開始してはならない。
+Git Working TreeのClean確認はSession開始の必須条件とする。
 
-Git Baseline Commit SHAはSession ID発行時点で確定し、R01に保存する。Session成立前にSession不成立が確定した場合もBaselineへ復元できるようにする。
+未Commit変更が存在する場合は、ユーザーにWorking TreeをCleanにするよう要求する。Clean確認が成功するまでSessionを開始してはならない。
 
-NormalCompleted以外のすべての終了状態ではBaseline Commitへ復元する。ただし、Learning ModeがNoneの場合はLearning Dataを収集せず、復元はユーザーが手動で行う。
+Git Baseline Commit SHAは、Clean確認が成功した後に取得したGit HEADを記録する。Clean確認前のGit HEADをBaselineとして採用してはならない。
+
+Baseline Commit SHAはR01に保存する。ただし、Learning ModeがNoneの場合はLearning Dataを収集しないため、Baseline情報を保存しない。
+
+Clean確認に失敗した場合はBaselineを取得せず、ユーザーの既存変更を保護するためBaselineへの復元処理も実行しない。
+
+NormalCompleted以外のすべての終了状態では、記録されたBaseline Commitへ復元する。ただし、Learning ModeがNoneの場合はLearning Dataを収集せず、復元はユーザーが手動で行う。
 
 復元対象の詳細と実装上の例外はRuntime仕様で定義する。
 
@@ -921,6 +876,7 @@ R00には、当該SessionのRaw Dataが準拠するLogical Schema Versionおよ�
 | 1.5 | Superseded | LLMおよびRuntime環境情報の統合、Session中のRaw Data更新と終了後の確定、R02・R04共通Sequence、レコード固有IDと複数レコード対応、Tool Resultの削除、最終評価の二値化、Learning Mode（None / ResultOnly / All）の追加、Git Baseline Commitおよび異常終了・中断時の復元方針を定義 |
 | 1.5.1 | Superseded | LLM通信ログ全体の保存を廃止し、Session成立後にLLMが生成した全応答内容をR02 Model Responseとして保存する構造に変更。入力プロンプトと共通メタデータをR00へ集約。R03 InterpretationおよびR04 Tool Callを維持し、R02〜R04の時系列リンクと応答参照を定義。中間評価をR01〜R04の各該当レコードにNULL許容で保持し、R05をSession最終評価専用として整理。Learning Mode、Session成立後のTool選択、異常終了・中断時のBaseline復元、Schema Version管理および設計工程一覧を整合化 |
 | 1.6 | Draft | Raw Dataの確定を二段階に変更し、Session終了時にR00〜R03を確定、最終評価後にR04を追加して全体を確定する構造に変更。中間評価を1レコードにつき最大1回とし、既存レコードの上書きを禁止。R01のSession実行中statusをNULLと定義。Session開始前のGit Working Tree Clean確認を明記。R02の応答フィールドをOllama APIのcontent / tool_calls / thinkingに合わせて再定義。旧R04 Tool CallをR03 Interpretationに統合し、旧R05 EvaluationをR04へ繰り上げ。TaskおよびToolの実行順序は確定したシーケンスに従うことを明記。NoneではLearning Dataを収集せず、復元はユーザーが手動で行う方針を反映 |
+| 1.6.1 | Draft | R02とR03のTool Calling情報の重複を解消し、Tool Calling要求をR02のtool_callsに一本化。R03のtool_callingを削除。R01の中間評価を削除。Git Working TreeのClean確認をSession開始の必須条件として明確化し、Clean確認成功後のGit HEADのみをBaselineとして採用する定義に変更。Clean確認失敗時はSessionを開始せず、Baseline取得・復元を行わない方針を追加。最終評価未実施の場合もR00〜R03のみでRaw Data全体を確定できるよう修正 |
 
 ------------------------------------------------------------------------
 
