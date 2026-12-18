@@ -2,12 +2,12 @@
 
 # Data Schema Specification
 
-- **Document Version**: 1.6.2
-- **Logical Schema Version**: 1.6.2
+- **Document Version**: 1.6.3
+- **Logical Schema Version**: 1.6.3
 - **Physical Schema Version:** TBD
 - **Status:** Draft
 - **Project:** OCA Learning Data Beta
-- **Previous Version:** 1.6.1
+- **Previous Version:** 1.6.2
 - **Purpose:**
   OCAの実行過程と成果物を構造化して記録し、人間による評価・検証を通じて、将来の教師あり学習およびモデル品質改善に再利用可能なデータセットを継続的に構築する。
 
@@ -155,7 +155,14 @@ Sessionが成立するためには、少なくとも以下が確定している�
 | ToolCalling Task | 確定した要求・目的を達成するために設計されたTool実行計画 |
 | Model Response | Session成立後にLLMが生成した応答内容 |
 
-Confirmed PromptはR00のSessionメタデータとして保存する。Session成立後にLLMへ送信する各リクエストの全文、messages、Tool定義、モデルパラメータ等はLearning Dataに保存しない。
+Confirmed PromptはR00のSessionメタデータとして保存する
+Confirmed PromptはSessionを成立させるための確定入力条件を示す。
+
+Confirmed Promptとは別に、Session成立後にLLMへ送信される入力情報もLearning Dataの保存対象とする。
+
+保存対象には、LLMが判断材料として利用するmessages、Tool定義、その他の入力データを含む。これらはSession内の発生順序と関連関係を保持して記録する。
+
+LLMへの入力に含まれないRuntime内部情報や、実行環境上の管理情報は、この入力履歴の保存対象には含めない。
 
 ### 3.4 Session内の処理ライフサイクル
 
@@ -389,7 +396,13 @@ Task C: 検証する
 
 後続Taskは前段階の実行結果を必要とするため、実行順序の入れ替えは認めない。
 
-Session中にTool選択または実行計画の修正が必要になった場合は、現在のSessionをInterruptedとして終了する。修正後の計画は新しいSessionで実行する。Sessionを継続したまま計画やシーケンスを変更してはならない。
+Session中にLLMが生成したTool Calling要求が、確定済みのToolCallingTaskまたは実行シーケンスと一致しない場合、その不一致だけを理由としてSessionをInterruptedとしてはならない。
+
+Tool Calling要求と確定済みの計画との不一致は、Sessionの処理過程として記録し、後続処理および最終成果物の評価対象とする。
+
+一方、確定済みのToolCallingTaskまたは実行シーケンスそのものを変更する必要がある場合は、現在のSessionをInterruptedとして終了する。変更後の計画は新しいSessionで実行する。
+
+Sessionを継続したまま、確定済みの計画または実行シーケンスを変更してはならない。
 
 Interruptedの場合は、Learning ModeがNone以外であり、Baseline Commit SHAが確定している場合に限り、Baseline CommitへWorking Treeを復元する。
 
@@ -508,20 +521,16 @@ Sessionの実行履歴を収集する。
 
 要件分析・定義、Interpretation、Tool Callingなどの中間段階でユーザーに評価を求める。評価結果は対応するR02またはR03レコードの中間評価フィールドに保存する。評価がまだ行われていない場合はNULLとする。
 
-R03のTasksとR02のtool_callsは、それぞれ異なる能力を評価するための独立した情報として扱う。
+R03とR02は、それぞれ異なる能力を評価するための独立した情報として扱う。
 
 - R03の評価では、ユーザーの依頼を正しく理解し、適切なRequirementsおよびTasksを設計できているかを評価する。
-- R02の評価では、生成されたTool Calling要求が適切なTool選択および引数になっているかを評価する。
+- R02の評価では、LLMが生成したTool Calling要求について、Tool選択および引数が適切であるかを評価する。
 
-R03のTasksとR02のtool_callsは、それぞれ異なる能力を示す学習データとして保持する。
+R03のTasksとR02のtool_callsの相互整合性は、個々の中間評価では確定しない。両者の整合性を含むOCAの能力は、Session終了後の最終成果物評価を通じて評価する。
 
-R03はOCAが設計した計画を示し、R02はLLMが生成したTool Calling要求を示す。
-
-両者の整合性は、計画とTool Calling要求の関係を学習するための重要な情報である。ただし、個々のTool Calling要求の生成時点で、その整合性を独立した評価結果として確定しない。
+途中で不整合が検出され、LLMがTool Calling要求を修正した場合も、当初の不整合をなかったものとして扱わない。最終成果物の評価では、計画とTool Calling要求の不整合が成果物に与えた影響を考慮する。
 
 計画とTool Calling要求の整合性を含むOCAの能力は、Session終了後の最終成果物評価を通じて評価する。最終評価はR04に保存する。
-
-R03とR02はどちらか一方を優先する関係ではなく、それぞれ独立して重要な評価対象である。
 
 要件分析・定義、Interpretation、Tool Callingなどの中間段階でユーザーに評価を求める。
 
@@ -590,7 +599,11 @@ R00はSession成立前の対話履歴と共通メタデータを管理する。R
 
 `confirmed_prompt`にはSession成立時に確定した入力プロンプトを保存する。これはSessionの入力条件を示すメタデータであり、Session成立後に行われる各LLM呼び出しのrequest_messagesや通信ログを意味しない。
 
-Session成立後にLLMが生成した応答はR02に保存する。R00にSession成立後のLLM応答を追加しない。
+Session成立後のLLMとのやり取りを、発生順序に従って記録する。
+
+記録対象には、LLMへの入力情報、LLMが生成した応答、Tool Calling要求、およびTool実行後にLLMへ返されたToolResultを含む。
+
+各メッセージは、LLMとのやり取りにおける役割と発生順序を保持する。Tool Calling要求と対応するToolResultは、相互に関連付けられる構造とする。
 
 R00は依頼受付時点で作成する。Session成立前の対話やConfirmed Promptは、生成・確定した段階でR00へ追加・更新する。
 
@@ -1114,6 +1127,7 @@ R00には、当該SessionのRaw Dataが準拠するLogical Schema Versionおよ�
 | 1.6 | Draft | Raw Dataの確定を二段階に変更し、Session終了時にR00〜R03を確定、最終評価後にR04を追加して全体を確定する構造に変更。中間評価を1レコードにつき最大1回とし、既存レコードの上書きを禁止。R01のSession実行中statusをNULLと定義。Session開始前のGit Working Tree Clean確認を明記。R02の応答フィールドをOllama APIのcontent / tool_calls / thinkingに合わせて再定義。旧R04 Tool CallをR03 Interpretationに統合し、旧R05 EvaluationをR04へ繰り上げ。TaskおよびToolの実行順序は確定したシーケンスに従うことを明記。NoneではLearning Dataを収集せず、復元はユーザーが手動で行う方針を反映 |
 | 1.6.1 | Draft | R02とR03のTool Calling情報の重複を解消し、Tool Calling要求をR02のtool_callsに一本化。R03のtool_callingを削除。R01の中間評価を削除。Git Working TreeのClean確認をSession開始の必須条件として明確化し、Clean確認成功後のGit HEADのみをBaselineとして採用する定義に変更。Clean確認失敗時はSessionを開始せず、Baseline取得・復元を行わない方針を追加。最終評価未実施の場合もR00〜R03のみでRaw Data全体を確定できるよう修正 |
 | 1.6.2 | Draft | Git Working TreeのClean確認失敗時も同一Session IDを維持して待機するSession Lifecycleを定義。Clean確認待機中に中断した場合のSession状態をInterruptedとし、Baseline未確定時の復元を禁止。Learning Mode NoneではGit HEADの取得も行わない方針を明確化。3.4のSession Lifecycleを全工程にわたるフローとして再構成。R03からTool Calling情報の責務を除外し、R02 tool_callsとの責務分担を明確化。Dataset B/CにおけるTool SelectionおよびTool Argumentsのデータソースを明確化 |
+1.6.3 | Draft | LLMが判断材料として利用する入力情報およびToolResultを含むメッセージ履歴をRaw Dataの保存対象として定義。Session内の発生順序およびメッセージ間の関連付けを保持する方針を追加。Tool Calling要求と確定済み計画の不一致を、計画自体の変更と区別するようSession Lifecycleを明確化。R02/R03の個別評価と相互整合性の最終評価を区別。
 
 ------------------------------------------------------------------------
 
