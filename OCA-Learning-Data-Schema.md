@@ -79,9 +79,11 @@ Session IDはユーザーから依頼を受け付けた時点で発行する。�
 
 最終評価では、ユーザーの要求・目的が達成されたかどうかを判定する。
 
-中間段階におけるユーザー評価は、Learning Modeに応じて取得し、評価対象となったR01〜R03の該当レコードに保持する。中間評価とSession全体の最終評価は別の概念である。
+中間段階におけるユーザー評価は、Learning Modeに応じて取得し、評価対象となったR02またはR03の該当レコードに保持する。中間評価とSession全体の最終評価は別の概念である。
 
-中間評価は1レコードにつき最大1回とする。評価済みレコードの内容を修正する場合は、既存レコードを上書きせず、新しいレコードを作成する。
+R01は中間評価を保持しない。
+
+中間評価は1レコードにつき最大1回とする。確定済みレコードの内容を変更してはならない。内容の修正が必要な場合は、新しいSessionとして処理する。
 
 ### 2.5 Sessionの失敗と学習データの区別
 
@@ -511,9 +513,13 @@ R03のTasksとR02のtool_callsは、それぞれ異なる能力を評価する�
 - R03の評価では、ユーザーの依頼を正しく理解し、適切なRequirementsおよびTasksを設計できているかを評価する。
 - R02の評価では、生成されたTool Calling要求が適切なTool選択および引数になっているかを評価する。
 
-また、R02のTool Calling要求は、R03のRequirementsおよびTasksとの整合性も評価対象とする。
+R03のTasksとR02のtool_callsは、それぞれ異なる能力を示す学習データとして保持する。
 
-例えば、R03の計画が適切であるにもかかわらず、R02のTool Calling要求がその計画に適合していない場合、R03の評価とR02の評価を分け、R02に対して負の評価を行えるものとする。
+R03はOCAが設計した計画を示し、R02はLLMが生成したTool Calling要求を示す。
+
+両者の整合性は、計画とTool Calling要求の関係を学習するための重要な情報である。ただし、個々のTool Calling要求の生成時点で、その整合性を独立した評価結果として確定しない。
+
+計画とTool Calling要求の整合性を含むOCAの能力は、Session終了後の最終成果物評価を通じて評価する。最終評価はR04に保存する。
 
 R03とR02はどちらか一方を優先する関係ではなく、それぞれ独立して重要な評価対象である。
 
@@ -521,7 +527,9 @@ R03とR02はどちらか一方を優先する関係ではなく、それぞれ�
 
 中間評価は1レコードにつき最大1回とする。評価後に内容を修正する場合は、新しいレコードを作成し、既存レコードを上書きしない。
 
-ユーザーから修正要求があった場合は、その内容を反映する。修正によってTool選択または実行計画の変更が必要となる場合は、3.5に従って現在のSessionをInterruptedとして終了し、新しいSessionで実行する。
+Sessionの成果物に対してユーザーから修正要求があった場合、修正処理は新しいSessionとして実行する。
+
+既存Sessionの確定済みRaw Dataは変更しない。修正前後のSessionを関連付けるための専用ステータスや専用IDは、本仕様では定義しない。
 
 最終成果物についてもユーザー評価を取得し、R04に保存する。
 
@@ -575,6 +583,8 @@ R00はSession成立前の対話履歴と共通メタデータを管理する。R
 | `confirmed_prompt` | Session成立時に確定したプロンプト |
 
 `initial_request`には、ユーザーから最初に受け付けた依頼内容を保存する。
+
+`learning_mode`にはResultOnlyまたはAllを記録する。Noneの場合はRaw Dataを生成しないため、本項目も保存しない。
 
 `pre_session_interactions`には、initial_requestを受け付けた後からConfirmed Promptが確定するまでに発生した追加の対話を保存する。例えば、OCAによる追加情報要求、ユーザーからの追加回答、OCAによる再分析・応答などを含む。initial_requestの内容を重複して保存しない。
 
@@ -657,6 +667,10 @@ Learning ModeがNone以外であり、`baseline_commit_sha`が確定している
 
 `baseline_commit_sha`は、Learning ModeがNone以外であり、Git Working TreeのClean確認が成功した後に取得したGit HEADを記録する。
 
+`final_commit_sha`は、Sessionによって生成された成果物を含むGit CommitのSHAを示す。
+
+Raw Dataの保存先と成果物のGit Commit先が同一の場合に発生する循環依存を避けるため、R01へのSHA記録とGit Commitの具体的な実行順序、およびRaw Dataの保存タイミングはRuntime仕様で定義する。
+
 Clean確認が成功する前のGit HEADはBaselineとして採用してはならない。
 
 Baselineの取得・記録はSession成立より前に行う。これにより、Session成立前の不成立やSession成立後の異常終了・中断でも、Clean確認成功時点の状態へ復元できるようにする。
@@ -667,6 +681,7 @@ Clean確認に失敗した場合は、同一Session IDを維持したままClean
 
 Learning ModeがNoneの場合はBaseline Commit SHAを取得・記録しない。
 Learning ModeがNoneの場合はRaw Dataを収集しないため、本レコードも生成しない。
+
 
 ### 4.3 R02. Model Response
 
@@ -928,7 +943,7 @@ SQLのSELECTやJOINに近い考え方で、IDを使って関連レコードを�
 | Dataset A | 依頼解釈 | Confirmed Prompt → Requirements / Tasks |
 | Dataset B | Tool選定 | Requirements → Tool Selection / Sequence |
 | Dataset C | Tool引数構築 | Tool Selection → Arguments |
-| Dataset D | エージェント全体 | Confirmed Prompt → Model Response / Interpretation / Final Deliverable |
+| Dataset D | エージェント全体 | Confirmed Prompt → Model Response / Interpretation / Final Evaluation (R04) |
 | Dataset E | 依頼明確化 | Ambiguous Request → Clarification Interaction / Confirmed Prompt |
 
 同一のRaw Dataから複数種類のDatasetを生成できること。学習目的に応じて必要なレコードだけを抽出し、Training Recordとして再構成する。Raw Data自体は変更しない。
@@ -970,7 +985,7 @@ Learning Dataの収集対象はSession開始時に選択されたLearning Mode�
 
 - Noneの場合、Raw Dataを生成しない。
 - ResultOnlyの場合、中間評価フィールドはNULLとし、最終成果物に対する評価を収集する。
-- Allの場合、中間段階の評価を該当するR01〜R03に保存し、最終成果物に対する評価をR04に保存する。
+- Allの場合、中間段階の評価を該当するR02またはR03に保存し、最終成果物に対する評価をR04に保存する。
 
 ## 7. データ管理上の原則
 
@@ -987,6 +1002,10 @@ Session終了時に、生成済みのR00〜R03を確定する。
 R04の存在はRaw Data全体の確定条件ではない。
 
 Raw Data全体の確定後は原則変更しない。
+
+Raw Data確定後の変更禁止は、通常のデータ修正や内容の更新を対象とする。
+
+ただし、保持禁止情報や誤って保存された情報など、削除が必要な場合は例外とする。削除・マスキングの対象、実施条件、処理履歴の管理方法はD10で定義する。
 
 ### 7.2 項目定義の拡張
 
