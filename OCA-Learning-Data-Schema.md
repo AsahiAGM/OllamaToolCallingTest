@@ -4,7 +4,7 @@
 
 - **Document Version**: 1.8
 - **Logical Schema Version**: 1.8
-- **Physical Schema Version**: 0.1.0
+- **Physical Schema Version**: 1.0.0
 - **Status**: Beta
 - **Project**: OCA Learning Data Beta
 - **Previous Version**: 1.7
@@ -1584,7 +1584,7 @@ Document VersionとLogical Schema Versionは同じ番号になるとは限らな
 - 論理データモデルに変更があれば、Logical Schema Versionを変更する。
 - 物理構造の変更はPhysical Schema Versionで管理する。
 
-Physical Schema Versionは保存形式・型・制約を確定する工程で管理する。本仕様の段階では未確定であり、`TBD`とする。
+Physical Schema Versionは保存形式・型・制約を確定する工程で管理する。
 
 R00〜R04の各レコードには、当該レコードが準拠するLogical Schema VersionおよびPhysical Schema Versionを保持する。
 
