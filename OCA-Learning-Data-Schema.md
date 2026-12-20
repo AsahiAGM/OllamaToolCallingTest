@@ -2,12 +2,12 @@
 
 # Data Schema Specification
 
-- **Document Version**: 1.7
-- **Logical Schema Version**: 1.7
+- **Document Version**: 1.8
+- **Logical Schema Version**: 1.8
 - **Physical Schema Version**: TBD
 - **Status**: Draft
 - **Project**: OCA Learning Data Beta
-- **Previous Version**: 1.6.3
+- **Previous Version**: 1.7
 - **Purpose**:
 
   OCAの実行過程と成果物を構造化して記録し、人間による評価・検証を通じて、将来の教師あり学習およびモデル品質改善に再利用可能なデータセットを継続的に構築する。
@@ -40,12 +40,15 @@ Sessionの失敗や中断を、自動的に学習用負例として扱っては�
 
 #### Raw Dataの管理
 
-- Raw DataはSessionの処理中に生成・更新される。
-- Session終了時に、生成済みのR00〜R03を確定する。
-- Session終了後に最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
-- 最終成果物評価を実施しない場合は、R00〜R03のみでRaw Data全体を確定する。
-- R04の存在はRaw Data全体の確定条件ではない。
-- Raw Data全体の確定後は、原則として変更しない。
+- R00はSession受付時にメモリ上で初期化し、Session成立前の対話やConfirmed Prompt等の情報を更新する。
+- R00はSession終了時に確定し、Raw Dataとして一度だけ保存する。
+- R01はSession開始時に情報を初期化し、Session終了時に最終状態を確定して保存する。
+- R02はModel Interactionごとに生成し、確定した段階で保存する。
+- R03はInterpretationごとに生成し、確定した段階で保存する。
+- R04はSession全体に対する最終評価が実施された場合のみ生成する。
+- R04が存在しない場合も、R00〜R03によってRaw Dataを確定できる。
+- Raw Dataは原則として確定後に変更しない。
+- ただし、機密情報の削除処理に限り、既存Raw Dataの変更を許可する。
 
 ### 2.2 Sessionを中心としたレコード管理
 
@@ -69,30 +72,35 @@ Session IDはユーザーから依頼を受け付けた時点で発行する。�
 
 - 既存項目の意味は変更しない。
 - 意味が異なる項目が必要になった場合は、新しい項目として追加する。
-- 項目の非採用は許容するが、Raw Dataから物理削除しないことを原則とする。
-- 保持禁止情報や誤って保存された情報など、削除が必要な場合は上記原則の例外とする。
-
-過去データの意味が、後から追加された項目によって変わらないようにする。
+- 項目の非採用を許容するが、Raw Dataから物理削除しないことを原則とする。
+- 通常の修正・訂正では既存Raw Dataを変更せず、修正版レコードを新規作成する。
+- 機密情報の削除処理に限り、既存Raw Dataの変更を許可する。
 
 ### 2.4 評価データの独立性
 
-人間による評価情報は、OCAの生成・実行履歴と区別して管理する。
+評価情報はOCAの生成・実行履歴と区別して管理する。
+
+評価主体はUserおよびAdministrator（ユーザーの管理者）のみとする。
+
+OCA自身、LLM、DataCollector、Validator、Dataset Builderは評価主体としない。
 
 #### 最終評価
 
 - 1つのSessionに対する最終評価は最大1つとする。
-- 評価対象は、Session全体の処理によって生成された成果物一式である。
-- 最終評価では、ユーザーの要求・目的が達成されたかどうかを判定する。
+- 評価対象はSession全体の処理によって生成された成果物一式である。
 - 最終評価はR04に保存する。
+- 評価主体はUserまたはAdministratorとする。
+- 評価未実施の場合はR04を生成しない。
 
 #### 中間評価
 
 - 中間評価はLearning Modeに応じて取得する。
 - 評価対象となったR02またはR03の該当レコードに保持する。
 - R01は中間評価を保持しない。
-- 中間評価は1レコードにつき最大1回とする。
-- 評価済みレコードの内容を変更してはならない。
-- 内容の修正が必要な場合は、新しいSessionとして処理する。
+- `intermediate_evaluation`は複数の評価オブジェクトを保持できる配列とする。
+- 各評価オブジェクトは評価主体、評価日時、評価基準Version、スコア、コメントを保持する。
+- 評価主体はUserまたはAdministratorとする。
+- 評価済みレコードの既存評価を上書きしてはならない。
 
 中間評価とSession全体の最終評価は別の概念である。
 
@@ -122,9 +130,11 @@ Session成立前の依頼明確化・追加情報取得の過程も、Learning M
 
 Sessionの成立有無によってSession IDや共通メタデータの扱いを変更しない。
 
-#### 保存先
+#### 保存先と保存タイミング
 
-- Session成立前のユーザー入力・OCA応答はR00に保存する。
+- Session成立前のユーザー入力・OCA応答はR00に保持する。
+- R00はSession受付時にメモリ上で初期化し、対話の進行に応じて内容を更新する。
+- R00はSession終了時に確定し、Raw Dataとして一度だけ保存する。
 - Session成立後のLLMとの相互作用はR02に保存する。
 - Session成立後にOCAが生成した構造化された解釈はR03に保存する。
 
@@ -486,13 +496,21 @@ Interruptedの場合は、Learning ModeがNone以外であり、Baseline Commit 
 
 ### 3.6 Sessionの終了状態
 
-Sessionの状態は以下の3種類とする。
+Sessionの終了状態は以下の3種類とする。
 
 | Status | 意味 | 終端状態 |
 |---|---|---|
-| NormalCompleted | 計画された処理をすべて完了した | はい |
-| AbnormalEnded | 処理上のエラーによって計画された処理を完了できなかった | はい |
-| Interrupted | 意図的な処理中断、またはSession不成立によって処理を終了した | はい |
+| Completed | 計画された処理を正常に完了した | はい |
+| AbnormalEnded | 予期しない障害によって処理を完了できなかった | はい |
+| Interrupted | 意図的な処理中断、またはSession不成立によって終了した | はい |
+
+Session内部のLifecycle管理では、PendingおよびRunningも使用する。
+
+ただし、Raw Dataとして確定保存されるR01のstatusには、終端状態のみを保存する。
+
+- Completed
+- AbnormalEnded
+- Interrupted
 
 #### Git Commitおよび復元との関係
 
@@ -656,6 +674,27 @@ R00はSession成立前の対話履歴と共通メタデータを管理する。R
 
 各レコード間に親子関係は定義しない。Sessionを共通の親とする兄弟関係として扱う。
 
+### 4.0 共通項目
+
+R00〜R04のすべてのレコードは、以下の共通項目を保持する。
+
+| 項目 | 内容 |
+|---|---|
+| `record_id` | レコード固有ID |
+| `session_id` | 所属Session ID |
+| `logical_schema_version` | Logical Schema Version |
+| `physical_schema_version` | Physical Schema Version |
+| `oca_version` | OCA Version |
+| `collector_version` | DataCollector Version |
+| `environment` | 実行環境情報 |
+
+共通項目はR00だけでなく、R01〜R04にも保持する。
+以下R01~R04の項目にはそれぞれ定義された項目に加え、これら共通項目も持つものとする。
+
+各レコードの固有項目は、共通項目と区別して定義する。
+
+JSON Schemaでは共通項目を共通定義として管理し、各レコード定義から参照できる構造とする。
+
 ### 4.1 R00. Session Context
 
 **責務：Sessionの識別、共通メタデータ、Session成立前の対話履歴、および確定した入力プロンプトを記録する。**
@@ -746,7 +785,7 @@ Schema Version、OCA Version、Collector Version、実行環境などの共通�
 |---|---|
 | `record_id` | R01レコード固有ID |
 | `session_id` | Sessionの一意なID |
-| `status` | NormalCompleted / AbnormalEnded / Interrupted |
+| `status` | Completed / AbnormalEnded / Interrupted |
 | `started_at` | Session成立日時 |
 | `completed_at` | Session管理単位の終了日時 |
 | `interruption_reason` | 中断理由 |
@@ -761,15 +800,22 @@ Session成立前に処理が終了した場合も、Session管理単位は存在
 
 #### status
 
-Session管理単位が継続中である間は`status`をNULLとする。
+Session管理単位が終了した時点で、以下のいずれかを設定する。
 
-これには、以下を含む。
+- Completed
+- AbnormalEnded
+- Interrupted
 
-- Git Working TreeのClean確認待機中
-- Session成立前の要件・目的の確認中
-- Session成立後の処理中
+PendingおよびRunningはSession内部のLifecycle管理状態であり、確定保存されるR01のstatusには使用しない。
 
-Session管理単位が終了した時点で、NormalCompleted、AbnormalEnded、Interruptedのいずれかを設定する。
+R01が確定保存される時点でstatusは必ず終端状態となり、NULLにはならない。
+
+#### 保存タイミング
+
+- R01はSession開始時にメモリ上で初期化する。
+- Sessionの処理中は必要な情報をメモリ上で更新する。
+- Session終了時に最終状態を確定し、Raw Dataとして一度だけ保存する。
+- プロセスの突然停止によってR01が保存されなかった場合は、Recovery Managerが未完了Sessionを検出し、Recovery処理を行う。
 
 #### started_at / completed_at
 
@@ -917,15 +963,25 @@ LLMに返されない運用上の詳細なエラーログは、本項目の保�
 
 #### intermediate_evaluation
 
-R02に対する中間評価を保持する。
+R02に対する中間評価を配列として保持する。
 
-- Allでユーザーが評価した場合は、その評価結果を保存する。
-- ResultOnlyでは評価を求めず、NULLとする。
-- まだ評価されていない場合はNULLとする。
+各評価オブジェクトは以下を保持する。
 
-中間評価は1レコードにつき最大1回とする。評価済みのR02を上書きしてはならない。
+- `evaluator`
+- `evaluated_at`
+- `evaluation_criteria_version`
+- `scores`
+- `comments`
 
-NULLは未評価を意味し、Passやユーザー承認を意味しない。
+`evaluator`はUserまたはAdministratorとする。
+
+複数の評価主体による評価を同一R02内に保持できる。
+
+未評価の場合は空配列とするか、物理Schemaで定義するNULL許容方針に従う。
+
+OCA自身による評価は行わず、OCAを評価主体として保存してはならない。
+
+既存の評価結果を上書きしてはならない。
 
 #### 保存対象外
 
@@ -991,15 +1047,25 @@ Interpretationは1つのSessionに複数存在することを許容する。
 
 #### intermediate_evaluation
 
-R03に対する中間評価を保持する。
+R03に対する中間評価を配列として保持する。
 
-- Allでユーザーが評価した場合は、その評価結果を保存する。
-- ResultOnlyでは評価を求めず、NULLとする。
-- まだ評価されていない場合はNULLとする。
+各評価オブジェクトは以下を保持する。
 
-中間評価は1レコードにつき最大1回とする。評価済みのR03を上書きしてはならない。
+- `evaluator`
+- `evaluated_at`
+- `evaluation_criteria_version`
+- `scores`
+- `comments`
 
-NULLは未評価を意味し、Passやユーザー承認を意味しない。
+`evaluator`はUserまたはAdministratorとする。
+
+複数の評価主体による評価を同一R03内に保持できる。
+
+未評価の場合はNULLとする。
+
+OCA自身による評価は行わず、OCAを評価主体として保存してはならない。
+
+既存の評価結果を上書きしてはならない。
 
 ### 4.5 R04. Evaluation
 
@@ -1018,7 +1084,19 @@ R04はSessionに対する最終的な人間の評価を保存するレコード�
 | `result` | Pass / Fail |
 | `evaluation_criteria_version` | 評価基準のバージョン |
 | `evaluated_at` | 評価日時 |
+| `evaluator` | User / Administrator |
 | `comments` | 評価理由・補足 |
+
+#### evaluator
+
+最終評価を実施した人間の評価主体を示す。
+
+許容値は以下とする。
+
+- User
+- Administrator
+
+OCA、LLM、DataCollector、Validator、Dataset Builderは評価主体として認めない。
 
 #### Evaluation Result
 
@@ -1116,6 +1194,20 @@ Session内で最初のR02/R03レコードではNULLとする。
 #### Session ID
 
 R00とR01を関連付けるための`pre_session_id`などの専用IDは定義しない。Session IDはすべてのRレコードで共通とする。
+
+#### correction_of_record_id
+
+修正版レコードのみが保持する修正元レコードのIDである。
+
+- 通常レコードには本項目を要求しない。
+- 修正版レコードでは必須とする。
+- 参照先は実在すること。
+- 参照先と修正版のレコード種別は一致すること。
+- 参照先と修正版は同一Sessionに属すること。
+- 自身を修正元として参照してはならない。
+- 修正元への参照関係に循環を作ってはならない。
+
+修正版レコードは新しいrecord_idを持ち、元レコードは保持する。
 
 ### 5.3 Session ContextとModel Interactionの責務分離
 
@@ -1215,7 +1307,11 @@ Dataset Builderは、学習用レコードの生成時に、少なくとも以�
 
 Sessionが異常終了または中断した場合、そのSessionを自動的に学習用負例として採用しない。Sessionの失敗と、成果物が要求を満たしていないことは別の概念である。
 
-学習データとしての採用可否は、人間による評価・承認およびデータ品質の検証を経て決定する。
+学習データとしての採用可否は、データ品質の検証結果および学習目的への適合性を基にDataset Builderが判定する。
+
+評価情報を採用条件として利用する場合、その評価主体はUserまたはAdministratorに限定する。
+
+OCA自身の評価結果を学習データの評価情報として利用してはならない。
 
 Session成立前の対話も、学習目的に適合し、品質が確認できる場合は採用可能とする。
 
@@ -1231,23 +1327,25 @@ Learning Dataの収集対象はSession開始時に選択されたLearning Mode�
 
 ### 7.1 Raw Dataの保護
 
-Session中は確定した情報を追加・更新できる。
+Raw Dataは原則として生成後変更不可とする。
 
 #### Raw Dataの確定
 
-- Session終了時に、生成済みのR00〜R03を確定する。
-- その後、最終成果物評価を実施した場合はR04を追加し、Raw Data全体を確定する。
-- 最終成果物評価を実施しない場合は、R00〜R03のみでRaw Data全体を確定する。
-- R04の存在はRaw Data全体の確定条件ではない。
-- Raw Data全体の確定後は原則変更しない。
+- R00はSession受付時にメモリ上で初期化し、Session終了時に確定・保存する。
+- R01はSession開始時にメモリ上で初期化し、Session終了時に確定・保存する。
+- R02/R03は確定した段階で保存する。
+- R04は最終評価が実施された場合のみ追加する。
+- R04が存在しない場合もRaw Data全体を確定できる。
 
-#### 確定後の例外
+#### 確定後の変更
 
-Raw Data確定後の変更禁止は、通常のデータ修正や内容の更新を対象とする。
+通常の修正・訂正・内容更新では、既存Raw Dataを変更してはならない。
 
-ただし、保持禁止情報や誤って保存された情報など、削除が必要な場合は例外とする。
+修正が必要な場合は、新しい修正版レコードを作成し、`correction_of_record_id`によって修正元を一意に識別する。
 
-削除・マスキングの対象、実施条件、処理履歴の管理方法はD10で定義する。
+ただし、機密情報の削除処理に限り、既存Raw Dataの変更を許可する。
+
+この例外は機密情報の削除・マスキングに限定し、通常の修正には適用しない。
 
 ### 7.2 項目定義の拡張
 
@@ -1296,9 +1394,9 @@ R03は必要に応じて`source_response_record_id`によって根拠となっ�
 
 ### 7.5 Session開始時の実行環境とGit Baseline
 
-Session中に学習環境・実行環境が変更されないことを前提とする。
+Sessionの実行環境情報は、R00〜R04のすべてに共通項目として保持する。
 
-環境情報はR00に保存し、R01〜R04には重複して保存しない。
+環境情報の具体的な構造および保存対象は、共通項目の定義に従う。
 
 #### Git Working TreeのClean確認
 
@@ -1330,6 +1428,40 @@ Learning ModeがNoneの場合は、本仕様に基づくBaseline情報の保存�
 
 復元対象の詳細と実装上の例外はRuntime仕様で定義する。
 
+### 7.6 Recovery用Session State
+
+RecoveryのためのSession情報は、Raw Dataとは別に永続化する。
+
+Session StateはRaw Dataではなく、Session LifecycleおよびRecoveryの管理情報として扱う。
+
+#### 基本方針
+
+- Session受付時にSession Stateを作成する。
+- Sessionの処理状態を更新する。
+- Session終了時に終了状態を反映する。
+- 次回起動時に未完了Sessionを検出できるようにする。
+- Raw Dataの確定・保存方針とは独立して管理する。
+- Session StateをRaw Dataの代替として扱わない。
+- Session StateはGitの追跡対象外とする。
+
+Session Stateの具体的なフィールド、永続化タイミング、Recovery時の処理順序は実装仕様で定義する。
+
+### 7.7 Git追跡対象外データ
+
+Raw DataはGitの追跡対象外とする。
+
+以下の実行時データもGitの追跡対象外とする。
+
+- Raw Data
+- Quarantine Data
+- Recovery用Session State
+- Validation Report
+- Privacy Report
+- Selection Report
+- 生成済みTraining Dataset
+
+`.gitignore`に除外設定を追加するだけでなく、既存ファイルがGitで追跡されていないことも確認する。
+
 ## 8. Schema Versionの管理
 
 本書では、以下の3種類のVersionを区別する。
@@ -1350,28 +1482,26 @@ Physical Schema Versionは保存形式・型・制約を確定する工程で管
 
 R00には、当該SessionのRaw Dataが準拠するLogical Schema VersionおよびPhysical Schema Versionを記録する。
 
-## 9. 今後の設計工程
+R00〜R04の各レコードが共通項目としてLogical Schema VersionおよびPhysical Schema Versionを保持する。
 
-本仕様では基本的なレコードの種類と責務、関連付けを定義した。
+## 9. 実装に向けた詳細化事項
 
-次の工程では以下を順番に決定する。
+D01〜D12の基本設計は合意済みである。
 
-| ID | 設計項目 | 内容 |
-|---|---|---|
-| D01 | 共通項目 | 全レコードに共通する項目と責務 |
-| D02 | 項目の型 | 各項目のデータ型 |
-| D03 | 必須・任意 | 必須項目、任意項目、NULL許容条件 |
-| D04 | ID仕様 | record_id、session_id、参照IDの形式と一意性 |
-| D05 | 時系列・順序 | R02 / R03の共通時系列リンク |
-| D06 | Schema定義形式 | Schemaの機械可読な定義形式 |
-| D07 | JSONL保存構造 | Raw Dataのファイル・レコード保存形式 |
-| D08 | Evaluation構造 | 中間評価と最終評価の構造 |
-| D09 | データ検証 | Raw Dataの整合性・妥当性検証 |
-| D10 | プライバシー | 保存禁止情報、マスキング、削除方針 |
-| D11 | Session Lifecycle | Learning Mode、Git Baseline、Commit、復元処理 |
-| D12 | 学習データ採用条件 | Learning Mode別の収集対象とDataset採用条件 |
+今後は以下を具体化し、実装可能な仕様に落とし込む。
 
-これらの詳細を決定した後、Schema Manager、Validator、Converter、Dataset Builderなどの実装仕様を策定する。
+- R00〜R04の全フィールドの物理構造
+- JSON Schema Draft 2020-12の詳細定義
+- intermediate_evaluationの評価オブジェクト構造
+- correction_of_record_idの参照制約
+- Validatorの具体的な検証条件
+- Privacy Filterの検出・マスキングルール
+- Recovery用Session Stateの構造とRecovery処理
+- ID発行・JSONL書き込み・Recoveryの複数プロセス制御
+- Dataset Selection Criteriaの定義形式
+- Dataset Builderの出力形式およびVersion管理
+
+これらは基本設計の再検討ではなく、合意済み方針を実装可能な詳細仕様へ展開する工程である。
 
 ## 10. バージョン履歴
 
@@ -1389,6 +1519,7 @@ R00には、当該SessionのRaw Dataが準拠するLogical Schema Versionおよ�
 | 1.6.2 | Superseded | Git Working TreeのClean確認失敗時も同一Session IDを維持して待機するSession Lifecycleを定義。Clean確認待機中に中断した場合のSession状態をInterruptedとし、Baseline未確定時の復元を禁止。Learning Mode NoneではGit HEADの取得も行わない方針を明確化。3.4のSession Lifecycleを全工程にわたるフローとして再構成。R03からTool Calling情報の責務を除外し、R02 tool_callsとの責務分担を明確化。Dataset B/CにおけるTool SelectionおよびTool Argumentsのデータソースを明確化 |
 | 1.6.3 | Superseded | LLMが判断材料として利用する入力情報およびToolResultを含むメッセージ履歴をRaw Dataの保存対象として定義。Session内の発生順序およびメッセージ間の関連付けを保持する方針を追加。Tool Calling要求と確定済み計画の不一致を、計画自体の変更と区別するようSession Lifecycleを明確化。R02/R03の個別評価と相互整合性の最終評価を区別 |
 | 1.7 | Draft | R00とR02の保存責務を再整理し、R02をSession成立後のLLM入力・応答・Tool実行結果を保持するModel Interactionとして再定義。LLMが判断材料として利用するmessagesおよびTool定義を保存対象に追加。R02/R03の時系列・関連付けを維持しながら、各レコードの説明構造を再編。Tool Calling要求と確定済み計画の不一致時の実行制御はRuntime仕様に委ねることを明記。各章の説明・重複・見出し構造を整理 |
+| 1.8 | Draft | D01〜D12の合意内容に基づき、全R00〜R04への共通項目保持を明確化。R00およびR01のRaw Data保存タイミングをSession終了時に統一。Recovery用Session Stateの永続化を追加。Session終了状態をCompleted / AbnormalEnded / Interruptedに統一。評価主体をUser / Administratorに限定し、OCAによる評価を全面削除。中間評価を複数評価主体に対応する配列構造へ変更。修正版レコードにのみcorrection_of_record_idを追加。Raw Dataの変更例外を機密情報削除に限定。Raw Dataおよび実行時データのGit追跡除外を明確化。 |
 
 ---
 

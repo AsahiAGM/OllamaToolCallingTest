@@ -1,285 +1,107 @@
-D12-01〜10について、すべて合意済みとして確定します。
+# OCA Learning Data Beta
+# Dataset Design Specification
 
-これでD01〜D12の設計検討は完了です。以下に、まずD12の確定内容を整理し、その後にD00〜D12の合意事項と、実装時に必ず必要となる追加要件をまとめます。
+- **Document Version:** 2.0
+- **Status:** Draft
+- **Project:** OCA Learning Data Beta
+- **Scope:** D01〜D12の合意事項および実装要件
+- **Related Document:** OCA-Learning-Data-Schema.md
 
-なお、**D00については、独立した検討項目としての明示的な合意内容を確認できませんでした。** そのため、D00の内容を推測で補完せず、D01〜D12を横断する基本方針と区別して記載します。
+---
 
-ID
+## 1. 目的
 
-設計項目
+本書は、OCA Learning Data BetaにおけるRaw Dataの収集・保存・検証・保護・評価・学習データ化に関する設計決定を統合して定義する。
 
-内容
+本書はD01〜D12の設計検討で合意した内容を基準とする。個々のフィールドの物理的な型、必須条件、制約およびJSON Schema上の定義は、関連するData Schema Specificationで定義する。
 
-D01
+### 1.1 基本方針
 
-共通項目
-
-全レコードに共通する項目と責務
-
-D02
-
-項目の型
-
-各項目のデータ型
-
-D03
-
-必須・任意
-
-必須項目、任意項目、NULL許容条件
-
-D04
-
-ID仕様
-
-record_id、session_id、参照IDの形式と一意性
-
-D05
-
-時系列・順序
-
-R02 / R03の共通時系列リンク
-
-D06
-
-Schema定義形式
-
-Schemaの機械可読な定義形式
-
-D07
-
-JSONL保存構造
-
-Raw Dataのファイル・レコード保存形式
-
-D08
-
-Evaluation構造
-
-中間評価と最終評価の構造
-
-D09
-
-データ検証
-
-Raw Dataの整合性・妥当性検証
-
-D10
-
-プライバシー
-
-保存禁止情報、マスキング、削除方針
-
-D11
-
-Session Lifecycle
-
-Learning Mode、Git Baseline、Commit、復元処理
-
-D12
-
-学習データ採用条件
-
-Learning Mode別の収集対象とDataset採用条件
-
-# **1. D12：学習データ採用条件の合意事項**
-
-D12 全面合意・確定
-
-## **1.1 採用判定の単位**
-
-採用判定は以下の2単位で行う。
-
-- Session単位：Session全体の採用可否。
-- Record単位：個別のRaw Dataレコードの採用可否。
-
-Session全体が不採用でも、個別のR02・R03に学習価値があれば採用できる。
-
-ただし、個別レコードを抽出する場合も、学習に必要なコンテキストや参照関係を保持する。
-
-## **1.2 採用判定の責務**
-
-採用判定はDataset Builderの責務とする。
-
-| コンポーネント         | 責務                 |
-| --------------- | ------------------ |
-| DataCollector   | Raw Dataの収集・保存     |
-| Validator       | Raw Dataの品質・整合性検証  |
-| Dataset Builder | 学習目的に応じた採用判定・抽出・変換 |
-
-DataCollectorとValidatorは学習価値を判断しない。
-
-## **1.3 採用条件**
-
-通常の学習データとして採用するには、以下を満たす必要がある。
-
-- Schema検証に合格している。
-- 参照整合性検証に合格している。
-- Session Lifecycle検証に合格している。
-- Privacy検証に合格している。
-- 必要な学習情報が存在する。
-- 学習目的に適合する。
-
-検証に失敗したデータを調査・改善目的で利用することまでは禁止しない。ただし、通常の学習データとは区別する。
-
-## **1.4 Session終了状態と採用可否**
-
-| Session状態     | 採用方針            |
-| ------------- | --------------- |
-| Completed     | 採用候補            |
-| AbnormalEnded | 原則として個別評価       |
-| Interrupted   | 原則として個別評価       |
-| 状態不明          | 通常の学習データには採用しない |
-
-終了状態だけで一律に採用・不採用を決定しない。
-
-未完了の処理結果を正常な完了結果として扱ってはならない。
-
-## **1.5 最終評価と採用可否**
-
-R04のPass / Failと採用可否は直接結び付けない。
-
-- Pass：成功例として採用候補。
-- Fail：失敗例として採用候補。
-- 未評価：学習目的に応じて判断。
-
-失敗例にも学習価値があるため、Failを理由に一律除外しない。
-
-## **1.6 Learning Modeとの関係**
-
-| Learning Mode | 利用できる情報             |
-| ------------- | ------------------- |
-| None          | Raw Data収集なし。採用対象なし |
-| ResultOnly    | 最終成果物・最終評価を中心に判定    |
-| All           | 中間評価・最終評価の両方を利用可能   |
-
-ResultOnlyで中間評価が存在しないことを不備として扱わない。
-
-Allでも、中間評価が低いことだけを理由に必ず除外するわけではない。
-
-## **1.7 中間評価スコア**
-
-D08で定義した0〜5の評価スコアについて、固定の採用閾値は設けない。
-
-評価スコアはDataset Builderの抽出条件として利用できるようにする。
-
-学習目的に応じて、高評価データ・低評価データのどちらも利用できる。
-
-## **1.8 採用判定結果の保存**
-
-Raw Dataは不変とするため、採用判定結果をRaw Dataに追記しない。
-
-Dataset ManifestまたはSelection Reportで管理する。
-
-記録項目：
-
-- 対象Session ID
-- 対象Record ID
-- 採用・不採用の判定
-- 判定理由
-- 採用条件Version
-- Dataset Builder Version
-- 判定日時
-- 対象Dataset ID
-
-## **1.9 Version管理**
-
-以下を独立して管理する。
-
-- Logical Schema Version
-- Physical Schema Version
-- Validator Version
-- Evaluation Criteria Version
-- Privacy Filter Version
-- Dataset Selection Criteria Version
-- Dataset Builder Version
-
-## **1.10 再判定**
-
-過去のRaw Dataに対する採用判定の再実行を許可する。
-
-- Raw Dataは変更しない。
-- 新しい採用条件Versionで再判定する。
-- 過去のSelection Reportは保持する。
-- 新しいDatasetは別成果物として生成する。
-- 過去のDatasetを自動上書きしない。
-
-## **1.11 D12の必須実装要件**
-
-- Dataset Builder
-- Session単位・Record単位の採用判定
-- Dataset Selection Criteria
-- Dataset Manifest / Selection Report
-- 採用条件のVersion管理
-- 採用判定の再実行
-- Dataset生成結果のVersion管理・保存
-- Dataset Builderの自動テスト
-
-# **2. D00〜D12：全合意事項**
-
-## **D00：全体方針**
-
-D00について独立した合意事項は確認できていません。
-
-ただし、D01〜D12を通じて確定した横断的な基本方針は以下です。
-
-1. Raw Dataは学習方式に依存しない。
+1. Raw Dataは特定の学習方式に依存しない。
 2. Raw Dataは収集した情報の意味と構造を保持する。
-3. Dataset Builderが学習目的に応じて抽出・変換する。
+3. Dataset Builderが学習目的に応じてRaw Dataを抽出・変換する。
 4. Raw DataはJSONL形式で保存し、1レコードを1行とする。
-5. Raw Dataは原則として生成後変更不可。
-6. データ構造・参照関係・評価情報を明確に定義する。
-7. データ品質検証と学習データ採用判定を分離する。
-8. Schemaや各種処理のVersionを管理する。
-9. ローカル環境での動作を基本とする。
-10. 実装・テストで問題が見つかった場合は、Schema側も改善する。
+5. Raw Dataは原則として生成後に変更しない。
+6. Raw Dataの変更を許可する例外は、機密情報の削除処理に限定する。
+7. 通常の修正では元レコードを変更せず、修正版レコードを新規作成する。
+8. データ品質検証と学習データ採用判定を分離する。
+9. Schema、Validator、評価基準、Privacy Filter、Dataset Selection Criteria、Dataset BuilderのVersionを独立して管理する。
+10. Raw Dataおよび関連する実行時データはGitの追跡対象外とする。
+11. 原則としてローカル環境でデータを管理し、外部サービスへ自動アップロードしない。
+12. 設計・実装・テストで矛盾や不足が発見された場合は、関連する仕様も修正する。
 
-## **D01：共通項目**
+## 2. Raw Dataの構成
 
-合意済み
+Raw DataはSessionを管理単位とし、以下の5種類のレコードで構成する。
 
-全レコードR00〜R04に以下の共通項目を保持する。
+| ID | Record | 責務 |
+|---|---|---|
+| R00 | Session Context | Session成立前の対話、Confirmed Prompt、Session共通情報 |
+| R01 | Session | Sessionの開始・終了状態およびGit情報 |
+| R02 | Model Interaction | LLMへの入力、LLM応答、Tool実行結果を含む相互作用履歴 |
+| R03 | Interpretation | OCAが生成した要件・制約・タスク等の構造化された解釈 |
+| R04 | Evaluation | Session全体の最終成果物に対する人間の評価 |
 
-| フィールド                     | 内容                      |
-| ------------------------- | ----------------------- |
-| `record_id`               | レコード固有ID                |
-| `session_id`              | Session ID              |
-| `logical_schema_version`  | Logical Schema Version  |
+### 2.1 共通項目
+
+R00〜R04のすべてに、以下の共通項目を保持する。
+
+| Field | Description |
+|---|---|
+| `record_id` | レコード固有ID |
+| `session_id` | 所属SessionのID |
+| `logical_schema_version` | Logical Schema Version |
 | `physical_schema_version` | Physical Schema Version |
-| `oca_version`             | OCA Version             |
-| `collector_version`       | DataCollector Version   |
-| `environment`             | 実行環境情報                  |
+| `oca_version` | OCA Version |
+| `collector_version` | DataCollector Version |
+| `environment` | 実行環境情報 |
 
-共通項目はR00だけでなく、R01〜R04にも保持する。
+共通項目はR00だけに集約せず、各レコードに保持する。
 
-Schema 1.7の既存記述にはR00のみが共通メタデータを保持する旨の記載があるため、後で文書を改訂して矛盾を解消する。
+### 2.2 レコードの生成数
 
-共通項目は共通定義とレコード固有項目を分離して管理する。
+- R00：Sessionごとに1レコード。
+- R01：Sessionごとに1レコード。
+- R02：Session内のModel Interactionごとに生成。複数レコードを許容する。
+- R03：Session内のInterpretationごとに生成。複数レコードを許容する。
+- R04：Session全体の最終評価として、最大1レコード。
 
-## **D02：項目の型**
+Learning ModeがNoneの場合はLearning Dataを収集せず、R00〜R04を生成しない。
 
-合意済み
+### 2.3 Raw Dataの学習方式非依存性
 
-Raw Dataは学習方式に依存しない。
+Raw Dataは、SFT、LoRAなど特定の学習方式に最適化した構造にしない。
 
-JSON型の基本方針：
+収集時点では情報の意味と関連関係を保持し、学習方式に応じた変換はDataset Builderで実施する。
 
-| データ性質                  | JSON型           |
-| ---------------------- | --------------- |
-| ID・Version・Status・Mode | string          |
-| 日時                     | string          |
-| 自由記述                   | string          |
-| 構造化単一データ               | object          |
-| 複数構造化データ               | array of object |
-| 整数                     | integer         |
-| 小数                     | number          |
-| 真偽値                    | boolean         |
+---
 
-日時はISO 8601形式。
+## 3. D01〜D06：共通構造・型・ID・Schema
 
-### **R00〜R04の項目**
+### 3.1 D01：共通項目
 
-**R00：Session Context**
+R00〜R04のすべてに、2.1で定義した共通項目を保持する。
+
+共通項目とレコード固有項目は、論理定義上分離して管理する。物理Schemaでは共通定義を再利用できる構造とする。
+
+### 3.2 D02：データ型
+
+JSONの基本型は以下とする。
+
+| データ性質 | JSON型 |
+|---|---|
+| ID・Version・Status・Mode | string |
+| 日時 | string |
+| 自由記述 | string |
+| 単一構造データ | object |
+| 複数構造データ | array of object |
+| 整数 | integer |
+| 小数 | number |
+| 真偽値 | boolean |
+
+日時はISO 8601形式とする。
+
+#### R00：Session Context
 
 - `created_at`
 - `learning_mode`
@@ -287,7 +109,7 @@ JSON型の基本方針：
 - `pre_session_interactions`
 - `confirmed_prompt`
 
-**R01：Session**
+#### R01：Session
 
 - `status`
 - `started_at`
@@ -296,7 +118,7 @@ JSON型の基本方針：
 - `baseline_commit_sha`
 - `final_commit_sha`
 
-**R02：Model Interaction**
+#### R02：Model Interaction
 
 - `previous_record_id`
 - `created_at`
@@ -313,9 +135,9 @@ JSON型の基本方針：
 - `tool_calls`
 - `thinking`
 
-モデルによるフィールド差異を許容する。
+モデルによる応答フィールドの差異を許容する。ただし、保存対象となる情報の意味と構造を保持する。
 
-**R03：Interpretation**
+#### R03：Interpretation
 
 - `previous_record_id`
 - `source_response_record_id`
@@ -327,48 +149,47 @@ JSON型の基本方針：
 - `created_at`
 - `intermediate_evaluation`
 
-**R04：Evaluation**
+#### R04：Evaluation
 
 - `result`
 - `evaluation_criteria_version`
 - `evaluated_at`
 - `comments`
+- `evaluator`
 
-## **D03：必須・任意・NULL許容**
+`evaluator`は評価主体の種別を識別する。許容する評価主体はUserおよびAdministratorのみとする。
 
-合意済み
+### 3.3 D03：必須・NULL許容
 
-基本方針：
+Schemaで定義された項目は原則すべて必須とする。
 
-1. Schemaで定義された項目は原則すべて必須。
-2. 値がない場合も項目自体を省略しない。
-3. NULLが許容される項目は`null`で表現する。
-4. 配列型はNULL不可。要素なしは`[]`。
-5. 項目省略は原則Schema違反。
+値が存在しない場合も項目を省略せず、NULLまたは空配列で表現する。
 
-| 表現     | 意味                |
-| ------ | ----------------- |
-| `[]`   | 確認した結果、該当要素なし     |
+| 表現 | 意味 |
+|---|---|
+| `[]` | 該当要素が存在しない |
 | `null` | 未確定・未評価・条件上設定できない |
-| 項目省略   | 原則不可              |
+| 項目省略 | 原則としてSchema違反 |
 
-### **共通項目**
+配列型はNULL不可とし、要素がない場合は`[]`とする。
+
+#### 共通項目
 
 すべて必須・NULL不可。
 
-### **R00**
+#### R00
 
-| 項目                         | NULL |
-| -------------------------- | ---- |
-| `created_at`               | 不可   |
-| `learning_mode`            | 不可   |
-| `initial_request`          | 不可   |
-| `pre_session_interactions` | 不可   |
-| `confirmed_prompt`         | 可    |
+| Field | Nullable |
+|---|---|
+| `created_at` | No |
+| `learning_mode` | No |
+| `initial_request` | No |
+| `pre_session_interactions` | No |
+| `confirmed_prompt` | Yes |
 
-### **R01**
+#### R01
 
-以下はすべて必須だが、NULLを許容する。
+以下はすべて必須とする。Session終了前の状態や該当情報が存在しない場合はNULLを許容する。
 
 - `status`
 - `started_at`
@@ -377,49 +198,64 @@ JSON型の基本方針：
 - `baseline_commit_sha`
 - `final_commit_sha`
 
-### **R02**
+確定保存されるR01の`status`はNULLではなく、以下のいずれかとする。
 
-- `previous_record_id`：NULL可
-- `created_at`：NULL不可
-- `request_messages`：NULL不可
-- `tool_definitions`：NULL不可
-- `response`：NULL不可
-- `tool_results`：NULL不可
-- `tool_errors`：NULL不可
-- `intermediate_evaluation`：NULL可
+- `Completed`
+- `AbnormalEnded`
+- `Interrupted`
 
-### **R03**
+#### R02
 
-- `previous_record_id`：NULL可
-- `source_response_record_id`：NULL可
-- `requirements`：NULL不可
-- `constraints`：NULL不可
-- `tasks`：NULL不可
-- `assumptions`：NULL不可
-- `ambiguities`：NULL不可
-- `created_at`：NULL不可
-- `intermediate_evaluation`：NULL可
+| Field | Nullable |
+|---|---|
+| `previous_record_id` | Yes |
+| `created_at` | No |
+| `request_messages` | No |
+| `tool_definitions` | No |
+| `response` | No |
+| `tool_results` | No |
+| `tool_errors` | No |
+| `intermediate_evaluation` | Yes |
 
-### **R04**
+Toolを使用しなかった場合、`tool_results`および`tool_errors`は空配列とする。
 
-- `result`：NULL不可
-- `evaluation_criteria_version`：NULL不可
-- `evaluated_at`：NULL不可
-- `comments`：NULL可
+#### R03
 
-## **D04：ID仕様**
+| Field | Nullable |
+|---|---|
+| `previous_record_id` | Yes |
+| `source_response_record_id` | Yes |
+| `requirements` | No |
+| `constraints` | No |
+| `tasks` | No |
+| `assumptions` | No |
+| `ambiguities` | No |
+| `created_at` | No |
+| `intermediate_evaluation` | Yes |
 
-合意済み
+#### R04
 
-### **Session ID**
+| Field | Nullable |
+|---|---|
+| `result` | No |
+| `evaluation_criteria_version` | No |
+| `evaluated_at` | No |
+| `comments` | Yes |
+| `evaluator` | No |
 
-UUID v7を採用する。
+R04はユーザーまたはユーザーの管理者がSession全体の最終成果物を評価した場合にのみ生成する。
 
-### **Record ID**
+### 3.4 D04：ID仕様
 
-Prefix + UUID v7。
+#### Session ID
 
-```
+Session IDにはUUID v7を使用する。
+
+#### Record ID
+
+Record IDはレコード種別のPrefixとUUID v7を組み合わせる。
+
+```text
 R00_<UUIDv7>
 R01_<UUIDv7>
 R02_<UUIDv7>
@@ -427,89 +263,95 @@ R03_<UUIDv7>
 R04_<UUIDv7>
 ```
 
-Prefixはレコード種別、UUID部分は固有識別子を示す。
+#### 一意性
 
-### **一意性**
+- `session_id`は全Datasetを通じて一意とする。
+- `record_id`は全Datasetを通じて一意とする。
 
-- `session_id`：全データセットを通じて一意。
-- `record_id`：全データセットを通じて一意。
+#### ID発行
 
-### **ID発行処理**
+1. UUID v7を生成する。
+2. 既存Datasetを含む全データのIDと重複確認する。
+3. 重複がなければ採用する。
+4. 重複があれば再発行する。
 
-1. UUID v7を生成。
-2. 既存データセット内で重複確認。
-3. 重複がなければ採用。
-4. 重複があれば再発行。
+複数プロセスによる同時発行でも、検査と登録の競合が発生しないようにする。単一プロセス内のスレッドロックだけでは、複数プロセス間の一意性を保証できない。
 
-複数プロセスによる同時発行時には、検査と登録の競合を防ぐ必要がある。
+#### previous_record_id
 
-### **参照ID**
+- R02またはR03のRecord IDを参照する。
+- Session内の最初のR02/R03ではNULLとする。
+- 参照先は実在しなければならない。
+- 参照先は同一Sessionに属さなければならない。
+- 参照先は現在のレコードより前のレコードでなければならない。
 
-`previous_record_id`：
+#### source_response_record_id
 
-- R02またはR03のRecord ID。
-- Session内の最初のR02/R03はNULL。
+- R02のRecord IDのみを参照する。
+- 対応するR02が存在しない場合はNULLとする。
+- 参照先は実在し、同一Sessionに属さなければならない。
+
+#### correction_of_record_id
+
+修正版レコードには、修正元レコードを一意に識別する`correction_of_record_id`を保持する。
+
+- 通常レコードには本項目を要求しない。
+- 修正版レコードでは必須とする。
 - 参照先は実在すること。
-- 参照先は同一Sessionであること。
-- 参照先は自身より前のレコードであること。
+- 参照先と修正版のレコード種別は一致すること。
+- 参照先と修正版は同一Sessionに属すること。
+- 自分自身を修正元として参照してはならない。
+- 修正元への参照関係に循環を作ってはならない。
 
-`source_response_record_id`：
+### 3.5 D05：時系列・順序
 
-- R02のRecord IDのみ。
-- 対応するR02がない場合はNULL。
-- 参照先は実在し、同一Sessionであること。
+R02/R03の正規の順序は`previous_record_id`によって管理する。
 
-参照整合性は、存在・型・Session・時系列の4点で検証する。
+- Sequence番号は追加しない。
+- `created_at`はRaw Dataレコードの生成日時を示す。
+- UUID v7および`created_at`を厳密な順序保証に使用しない。
+- 同一時刻のレコードを許容する。
+- OS時刻の逆転・ズレを許容する。
+- 時刻の逆転は品質上のWarningとし、順序判定の根拠にはしない。
 
-## **D05：時系列・順序**
-
-合意済み
-
-R02/R03の正規の順序情報には`previous_record_id`を使用する。
-
-- 連番Sequenceは追加しない。
-- Linked Listの概念でレコードを関連付ける。
-- UUID v7や`created_at`は厳密な順序保証に使用しない。
-- `created_at`はレコード生成日時を表す。
-- 同一時刻の複数レコードを許容する。
-- 時刻の逆転・ズレを許容する。
-- 時刻の矛盾はデータ品質上の異常として検出するが、Criticalにはしない。
-
-Session内では、
+Session内のR02/R03は単一のLinked Listを構成する。
 
 1. 最初のR02/R03は`previous_record_id = null`。
-2. 2件目以降は直前のR02/R03を参照。
-3. 各レコードは直前のレコードを1つだけ参照。
-4. 循環参照は禁止。
-5. 複数の順序チェーンは禁止。
-6. 最後のレコードから逆方向にたどることで全体の順序を復元可能にする。
+2. 2件目以降は直前のR02/R03を参照する。
+3. 各レコードは直前のレコードを1つだけ参照する。
+4. 循環参照は禁止する。
+5. 複数の順序チェーンは禁止する。
+6. 最後のレコードから逆方向にたどることで全順序を復元できること。
 
-## **D06：Schema定義形式**
+### 3.6 D06：Schema定義形式
 
-合意済み
+MarkdownとJSON Schemaを併用する。
 
-### **Markdown + JSON Schema**
+| 形式 | 責務 |
+|---|---|
+| Markdown | 論理的な意味、設計意図、制約、運用ルール |
+| JSON Schema | 物理構造、型、必須条件、値制約 |
 
-両方を使用する。
+JSON Schema Draft 2020-12を採用する。
 
-- JSON Schema：物理構造の正規定義。
-- Markdown：論理的な意味、設計意図、制約、運用ルールの説明。
-
-JSON Schemaを先に定義し、その内容をMarkdownで説明する。
-
-### **JSON Schema仕様**
-
-公式公開仕様の2020-12を採用する。
-
-```
+```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema"
 }
 ```
 
-### **ファイル配置**
+#### JSON Schemaの構成
 
-```
+- R00〜R04を単一のJSON Schemaファイルで管理する。
+- `$defs`に各レコード定義を置く。
+- 共通項目も共通定義として管理する。
+- 最上位の`oneOf`でR00〜R04のいずれかに適合することを検証する。
+- レコード種別はRecord IDのPrefix等を利用して識別できるようにする。
+- `additionalProperties`の扱いを明示し、意図しない項目の混入を検証する。
+
+#### 保存先
+
+```text
 OllamaToolCallingMvp/
 └── learning_data/
     └── schemas/
@@ -518,39 +360,29 @@ OllamaToolCallingMvp/
                 └── raw_data.schema.json
 ```
 
-### **ファイル構成**
+#### Physical Schema Version
 
-R00〜R04を単一JSON Schemaファイルで管理する。
+Semantic Versioningを採用する。
 
-- `$defs`に各レコード定義を置く。
-- 共通項目も共通定義として管理する。
-- 最上位の`oneOf`でR00〜R04のいずれかに適合することを検証する。
+| 変更 | Version |
+|---|---|
+| 互換性を破る構造変更 | MAJOR |
+| 既存データを受け入れたまま許容範囲を拡張 | MINOR |
+| 検証対象の許容範囲に影響しない修正 | PATCH |
 
-### **Version管理**
+JSON Schemaを物理構造の正規定義とする。MarkdownとJSON Schemaの記述に矛盾があってはならない。
 
-Physical SchemaにはSemantic Versioningを採用する。
+---
 
-| 変更                   | Version |
-| -------------------- | ------- |
-| 互換性を破る構造変更           | MAJOR   |
-| 既存データを受け入れたまま許容範囲を拡張 | MINOR   |
-| 検証対象の許容範囲に影響しない修正    | PATCH   |
+## 4. D07：JSONL保存構造
 
-MarkdownからJSON Schemaを自動生成しない。
-
-JSON Schemaを正規定義として管理し、Markdownと矛盾しないことを検証する。
-
-## **D07：JSONL保存構造**
-
-合意済み
-
-### **保存単位**
+### 4.1 保存単位
 
 Sessionごとに1つのJSONLファイルを作成する。
 
-### **ディレクトリ構造**
+### 4.2 ディレクトリ構造
 
-```
+```text
 data/
 └── raw/
     └── YYYY/
@@ -559,52 +391,100 @@ data/
                 └── <session_id>.jsonl
 ```
 
-- 年・月・日でディレクトリ分割。
-- ファイル名はSession ID。
+- 年・月・日でディレクトリを分割する。
+- ファイル名はSession IDとする。
 - 日付はSession受付日を基準とする。
 - Session終了時に日付ディレクトリを変更しない。
 
-### **保存順序**
+日付ディレクトリに使用するタイムゾーンは実装仕様で明確にする。
 
-生成順に追記する。
+### 4.3 JSONL書き込み
 
-論理的な順序はD05の`previous_record_id`を正とする。行番号を正規の順序情報として扱わない。
+- 1レコードを1行のJSONオブジェクトとして保存する。
+- UTF-8を使用する。
+- 1レコードのJSONシリアライズを完了してから追記する。
+- 既存行を書き換えない。
+- 書き込み失敗は呼び出し元に通知する。
+- 不完全な末尾レコードを検出できるようにする。
+- 不完全な末尾レコードを自動削除・修復しない。
 
-### **Raw Dataの不変性**
+データの永続性をどの段階まで保証するか、`flush`とOSの永続化処理を含む詳細は実装仕様で定義する。
 
-Raw Dataは原則として生成後変更不可。
+### 4.4 Raw Dataの不変性
 
-明らかな障害・問題・論理矛盾が発見された場合に限り、修正を認める。
+Raw Dataは原則として生成後変更不可とする。
 
-その際も、
+通常の修正・訂正・内容更新では、既存レコードを変更してはならない。
 
-- 元レコードは残す。
-- 修正後の新しいRaw Dataを作成する。
-- 元レコードと修正後レコードの関係を追跡可能にする。
+修正が必要な場合は、以下の手順とする。
 
-### **書き込み方式**
+1. 元レコードを保持する。
+2. 修正版レコードを新規作成する。
+3. 修正版に`correction_of_record_id`を設定する。
+4. Validatorで修正元への参照整合性を検証する。
 
-レコードはメモリ上で構築する。
+**例外は機密情報の削除処理のみとする。**
 
-情報を取得するたびにメモリ上のレコードを更新し、確定した時点でJSONLへ1回だけ追記する。
+機密情報の削除が必要な場合に限り、既存Raw Dataの該当箇所を削除またはマスキングすることを許可する。
 
-既存行を書き換える方式は採用しない。
+機密情報削除の実施履歴には、削除対象の秘密情報そのものを記録してはならない。
 
-書き込み失敗時は呼び出し元に通知し、不完全な末尾レコードを検出できるようにする。自動削除・修復はしない。
+### 4.5 Git追跡対象外
 
-## **D08：Evaluation構造**
+Raw DataはGitの追跡対象外とする。
 
-合意済み
+- `.gitignore`に保存対象ディレクトリを追加する。
+- 既にGitで追跡されていないことを確認する。
+- Raw Data、Quarantine、Recovery用Session State、各種Report、生成済みDatasetなど、実行時に生成されるデータを誤ってCommitしない。
+- `.gitignore`に記載しただけで、既に追跡されているファイルが自動的に追跡解除されるとはみなさない。
 
-### **中間評価**
+---
 
-R02・R03それぞれに`intermediate_evaluation`を保持する。
+## 5. D08：Evaluation構造
 
-評価主体はUserとOCAの両方を許容し、主体を区別する。
+評価はOCAのファインチューニングに利用する人間の評価データである。
 
-### **評価項目**
+**OCA自身に評価を実施させない。**
 
-R02：
+評価主体は以下に限定する。
+
+- User
+- Administrator（ユーザーの管理者）
+
+OCA、LLM、DataCollector、Validator、Dataset Builderを評価主体として扱ってはならない。
+
+### 5.1 中間評価
+
+R02およびR03に対する中間評価を、それぞれのレコード内に保持する。
+
+`intermediate_evaluation`は単一の評価オブジェクトではなく、評価オブジェクトの配列とする。
+
+```json
+{
+  "intermediate_evaluation": [
+    {
+      "evaluator": "User",
+      "evaluated_at": "2026-12-20T12:00:00+09:00",
+      "evaluation_criteria_version": "1.0.0",
+      "scores": {},
+      "comments": null
+    },
+    {
+      "evaluator": "Administrator",
+      "evaluated_at": "2026-12-20T12:10:00+09:00",
+      "evaluation_criteria_version": "1.0.0",
+      "scores": {},
+      "comments": "..."
+    }
+  ]
+}
+```
+
+各評価オブジェクトは、独立した評価として扱う。
+
+評価主体の種別は`User`または`Administrator`とする。評価者の実名や個人識別情報を保存することは本仕様では要求しない。
+
+### 5.2 R02の評価項目
 
 - `correctness`
 - `completeness`
@@ -613,31 +493,33 @@ R02：
 - `tool_selection`
 - `tool_execution`
 
-R03：
+### 5.3 R03の評価項目
 
 - `correctness`
 - `completeness`
 - `instruction_compliance`
 - `consistency`
 
-### **評価尺度**
+### 5.4 評価尺度
 
-0〜5の整数。
+各評価項目は0〜5の整数とコメントを持つ。
 
-| スコア | 意味                    |
-| --- | --------------------- |
-| 0   | 評価対象として成立していない、完全に不適切 |
-| 1   | 重大な問題がある              |
-| 2   | 複数の重要な問題がある           |
-| 3   | 一部問題はあるが概ね成立          |
-| 4   | 軽微な問題のみ               |
-| 5   | 要求を十分に満たす             |
+| Score | 意味 |
+|---|---|
+| 0 | 評価対象として成立していない、または完全に不適切 |
+| 1 | 重大な問題がある |
+| 2 | 複数の重要な問題がある |
+| 3 | 一部問題はあるが概ね成立している |
+| 4 | 軽微な問題のみ |
+| 5 | 要求を十分に満たしている |
 
-各評価項目はスコアとコメントを持つ。
+未評価の項目はNULLとする。
 
-未評価の項目はNULLとし、評価対象外かどうかは評価基準Versionと対象種別から判断する。
+評価対象外かどうかはEvaluation Criteria Versionおよび対象種別に基づいて判断する。
 
-### **中間評価のメタデータ**
+### 5.5 中間評価のメタデータ
+
+各評価オブジェクトは以下を保持する。
 
 - `evaluator`
 - `evaluated_at`
@@ -645,157 +527,187 @@ R03：
 - `scores`
 - `comments`
 
-### **最終評価（R04）**
+複数の評価主体による評価を、同一レコード内に保持できる構造とする。
 
-ユーザーによるSession全体の最終成果物評価。
+### 5.6 最終評価（R04）
 
-- `result`：Pass / Fail
-- `evaluation_criteria_version`
-- `evaluated_at`
-- `comments`
+R04はSession全体の最終成果物に対する人間の評価を保持する。
 
-### **中間評価と最終評価**
+| Field | 内容 |
+|---|---|
+| `result` | Pass / Fail |
+| `evaluation_criteria_version` | 評価基準Version |
+| `evaluated_at` | 評価日時 |
+| `comments` | 評価理由・補足 |
+| `evaluator` | User / Administrator |
 
-独立して保存する。
+- Pass：ユーザーの要求・目的を満たした。
+- Fail：ユーザーの要求・目的を満たさなかった。
+- 評価未実施の場合はR04を生成しない。
 
-中間評価から最終評価を自動算出しない。
+最終評価と中間評価は独立して保存する。中間評価から最終評価を自動算出しない。
 
-中間評価が高評価でも最終評価がFailになることはあり、逆もあり得る。
+### 5.7 Learning Modeとの関係
 
-## **D09：データ検証**
+| Learning Mode | 評価方針 |
+|---|---|
+| None | Learning Dataを収集しない |
+| ResultOnly | 中間評価を取得せず、最終評価のみ取得する |
+| All | 中間評価および最終評価を取得できる |
 
-合意済み
+ResultOnlyで中間評価が存在しないことを不備として扱わない。
 
-### **検証レベル**
+---
 
-| レベル | 対象        | 内容                       |
-| --- | --------- | ------------------------ |
-| L1  | レコード      | JSON構文・型・必須項目・値制約        |
-| L2  | Session   | ID参照・Session一致・重複・順序チェーン |
-| L3  | Session全体 | Lifecycle・生成条件・意味整合性     |
+## 6. D09：Validator
 
-L1はJSON Schema、L2・L3はPython側のValidatorが担当する。
+Validatorは必須実装コンポーネントである。
 
-### **検証タイミング**
+Raw Dataの品質・構造・参照関係・Lifecycle・意味的整合性を検証する。
 
-1. 保存直前：L1。
+Dataset Builderによる学習価値の判定とは責務を分離する。
+
+### 6.1 検証レベル
+
+| Level | 対象 | 検証内容 |
+|---|---|---|
+| L1 | Record | JSON構文、型、必須項目、値制約 |
+| L2 | Session | ID参照、Session一致、重複、順序チェーン |
+| L3 | Session全体 | Lifecycle、生成条件、意味的整合性 |
+
+- L1はJSON Schema Draft 2020-12を利用する。
+- L2およびL3はPython側のValidatorで実施する。
+
+### 6.2 検証タイミング
+
+1. Raw Data保存前：L1。
 2. Session終了時：L2・L3。
 3. Dataset Builder読み込み時：L1・L2・L3。
 
-異常終了Sessionも後から検証できるようにする。
+未完了Sessionであること自体をSchema違反として扱わない。Session状態に応じて検証条件を切り替える。
 
-### **検証失敗時**
+### 6.3 Privacy Filterとの処理順序
 
-| 分類       | 例                      | 対応            |
-| -------- | ---------------------- | ------------- |
-| Critical | JSON構文不正、ID重複、必須項目欠落   | 保存拒否または隔離     |
-| Error    | 参照先不存在、Session不一致、順序破損 | 正常データとして採用しない |
-| Warning  | 時刻の逆転、軽微な不整合           | 保存許可・警告記録     |
+保存前の処理順序は以下とする。
 
-検証失敗による既存Raw Dataの自動修正・削除は禁止。
+```text
+Raw Data Candidate
+       |
+       v
+  Privacy Filter
+       |
+       v
+Masked / Sanitized Data
+       |
+       v
+Schema Validator (L1)
+       |
+   +---+---+
+   |       |
+ Pass    Failure
+   |       |
+   v       v
+ JSONL   Quarantine
+```
 
-### **Validation Report**
+Privacy Filterによるマスキング・除去を行った後のデータをL1で検証する。
 
-Raw Dataとは別に保存する。
+マスキングによって構造や型が壊れた場合も、L1で検出する。
+
+Privacy Filterの検出漏れがあり得るため、保存データに機密情報が残存する可能性をゼロとみなしてはならない。
+
+### 6.4 検証失敗時の分類
+
+| Classification | 例 | 対応 |
+|---|---|---|
+| Critical | JSON構文不正、ID重複、必須項目欠落 | 保存拒否またはQuarantine |
+| Error | 参照先不存在、Session不一致、順序チェーン破損 | 正常データとして採用しない |
+| Warning | Timestamp逆転、軽微な不整合 | 保存許可・警告記録 |
+
+L1に失敗したデータは通常のRaw Dataに混入させない。
+
+L2/L3に失敗したSessionのRaw Dataは保持するが、正常なSessionデータとして扱わない。重大な問題を持つデータは通常の学習データから除外する。
+
+調査・改善目的での利用は許容する。
+
+ValidatorはRaw Dataを自動修正・削除しない。
+
+### 6.5 Validation Report
+
+Validation ReportはRaw Dataとは別に保存する。
+
+最低限、以下を保持する。
 
 - Session ID
 - 検証日時
 - Validator Version
-- 対象Schema Version
+- Schema Version
 - 検証結果
-- 検出した問題
+- 検出した問題の一覧
 
-### **Version管理**
+### 6.6 Quarantine
 
-Validator Versionを独立管理する。
+L1の構造検証に失敗した入力はQuarantine領域へ隔離する。
 
-### **未完了Session**
-
-Session状態に応じて検証条件を切り替える。
-
-未完了であること自体はSchema違反としない。
-
-### **検証範囲**
-
-- レコード単位
-- Session単位
-- データセット単位
-
-全データセットを通じたID重複も検証する。
-
-### **Quarantine**
-
-構造検証に失敗した入力は正常なRaw Dataに混入させず、隔離領域に保存する。
-
-```
+```text
 data/
 ├── raw/
 ├── quarantine/
 └── validation_reports/
 ```
 
-### **学習採用判定との分離**
+Quarantineされたデータを正常なRaw Dataとして扱ってはならない。
 
-D09はデータ品質を判定し、D12は学習価値を判定する。
+### 6.7 Validatorの必須実装責務
 
-### **必須実装要件：Validator**
+| Component | Responsibility |
+|---|---|
+| Schema Validator | JSON Schemaによる構造検証 |
+| Reference Validator | ID・参照整合性検証 |
+| Lifecycle Validator | Session状態・生成条件の検証 |
+| Semantic Validator | 意味的整合性検証 |
+| Dataset Validator | Dataset全体の検証 |
+| Validation Report Generator | 検証結果の出力 |
+| Quarantine Handler | 不正入力の隔離 |
+| Test Suite | 正常系・異常系・境界値テスト |
 
-**Validatorは必須実装コンポーネントである。**
+これらを8つの独立クラスにする必要はない。責務が明確に分離されていることを必須とする。
 
-最低限、以下の責務を実装する。
+---
 
-| 実装対象                | 責務                 |
-| ------------------- | ------------------ |
-| Schema Validator    | JSON Schemaによる構造検証 |
-| Reference Validator | ID・参照整合性検証         |
-| Lifecycle Validator | Session状態・生成条件の検証  |
-| Semantic Validator  | 意味的整合性検証           |
-| Dataset Validator   | 全データセットの検証         |
-| Validation Report   | 検証結果出力             |
-| Quarantine Handler  | 不正入力の隔離            |
-| Test Suite          | 正常系・異常系・境界値テスト     |
+## 7. D10：Privacy・機密情報
 
-8つの独立クラスにする必要はないが、責務は分離する。
+### 7.1 収集原則
 
-## **D10：プライバシー・機密情報**
+学習・評価に必要な情報のみを収集する。
 
-合意済み
+LLMに渡された情報であっても、機密情報を無条件に保存してはならない。
 
-### **収集原則**
+### 7.2 保存禁止情報
 
-学習・評価に必要な情報のみ収集する。
-
-LLMに渡された情報であっても、機密情報なら無条件に保存しない。
-
-### **認証情報**
-
-以下は保存禁止。
+以下の認証情報はRaw Dataに保存しない。
 
 - パスワード
 - API Key
 - Access Token / Refresh Token
 - 秘密鍵
-- セッションCookie
+- Session Cookie
 - 認証情報を含む接続文字列
-- その他のアクセス情報
+- その他のアクセス認証情報
 
-保存前にマスキングまたは除去する。
+保存前に検出し、マスキングまたは除去する。
 
-### **個人情報**
+### 7.3 個人情報
 
-原則として除外する。
+個人情報は原則として除外する。
 
-学習目的上必要な場合のみ、必要最小限を保存する。
+学習目的上必要な場合のみ、必要最小限の情報を保存する。
 
-### **マスキング**
+氏名、住所、電話番号、メールアドレス等を無条件に保存してはならない。
 
-Raw Data保存前に実施する。
+### 7.4 環境情報
 
-マスキング実施の事実・対象フィールドなどはPrivacy Reportで管理する。秘密情報そのものは記録しない。
-
-### **環境情報**
-
-保存可能：
+保存可能な情報：
 
 - OS種類・Version
 - Python Version
@@ -803,262 +715,369 @@ Raw Data保存前に実施する。
 - モデル識別情報
 - GPU種類など必要なハードウェア情報
 
-原則保存しない：
+原則として保存しない情報：
 
 - OSユーザー名
-- ホームディレクトリ絶対パス
+- ホームディレクトリの絶対パス
 - IPアドレス
 - MACアドレス
 - デバイス固有ID
 - 不要な環境変数値
 
-### **アクセス制御**
+### 7.5 Privacy Filter
 
-- ローカル保存を基本とする。
-- Gitへのコミット対象から除外する。
-- 外部サービスへの自動アップロードは禁止。
-- 必要なプログラムのみが読み取る構成にする。
+Privacy FilterはRaw Data保存前に機密情報を検出し、マスキングまたは除去する。
 
-`.gitignore`だけでなく、Gitの追跡状態も確認する。
-
-### **保存期間**
-
-一律の保存期限は設定しない。
-
-ユーザーの明示的な操作による削除を許可する。
-
-Dataset BuilderによるRaw Dataの自動削除は禁止。
-
-### **必須実装要件：Privacy Filter**
-
-- `PrivacyFilter`
-- 認証情報検出ルール
-- 個人情報検出ルール
-- `PrivacyReport`
-- Git追跡除外設定
-- Privacy Filterの自動テスト
-
-検出漏れがあり得るため、完全な情報漏洩防止機構とは扱わない。
-
-## **D11：Session Lifecycle**
-
-合意済み
-
-### **Session状態**
-
-| 状態            | 意味              |
-| ------------- | --------------- |
-| Pending       | Session受付済み・開始前 |
-| Running       | 実行中             |
-| Completed     | 正常終了            |
-| AbnormalEnded | 予期しない障害による終了    |
-| Interrupted   | 意図的な中断          |
-
-終端状態はCompleted・AbnormalEnded・Interrupted。
-
-### **Session開始**
-
-- Session ID発行。
-- R00構築・確定・保存。
-- R01の情報を構築。
-- SessionをRunningにする。
-
-### **R02**
-
-Model Interactionごとに1レコードを生成する。
-
-モデル入力・Tool定義・Assistant Response・Tool Result・Tool Errorを記録する。
-
-### **R03**
-
-Interpretationごとに生成する。
-
-`source_response_record_id`で対象R02を参照する。
-
-### **正常終了**
-
-- 必要なR02/R03を保存。
-- SessionをCompletedにする。
-- R01の終了情報を確定・保存。
-- Session全体をValidationする。
-- Validation Reportを生成する。
-
-R04はユーザー最終評価時のみ生成する。
-
-### **異常終了**
-
-- AbnormalEndedとして扱う。
-- 取得済み情報を可能な限り保持する。
-- 未確定情報を無理に補完しない。
-- `interruption_reason`を記録する。
-- 後からValidationを実施する。
-
-### **意図的中断**
-
-- Interruptedとして扱う。
-- 実行中処理を安全に停止する。
-- 取得済み情報を保存する。
-- 中断理由を記録する。
-
-### **Recovery**
-
-プロセス停止などで未完了Sessionが残った場合、次回起動時に検出・復旧する。
-
-- 既存Raw Dataは変更しない。
-- 不足している情報を確認する。
-- 必要な補正情報を新規レコードとして記録する。
-- 正常終了とRecovery成功を区別する。
-
-### **R01保存タイミング**
-
-R01はSession終了時に最終状態を確定して保存する。
-
-R00はSession受付時に保存する。
-
-プロセスが突然停止した場合、次回起動時のRecoveryでR01を生成する。
-
-### **Recovery重複防止**
-
-- 対象Sessionを特定する。
-- R01の存在確認。
-- 存在する場合は再生成しない。
-- 存在しない場合のみ復旧。
-- Recovery結果を記録。
-- 複数プロセスによる同時Recoveryを防止。
-
-### **必須実装要件**
-
-- Session Lifecycle管理機構
-- 状態遷移
-- R00〜R04生成・確定処理
-- 異常終了検出
-- Recovery
-- Recovery重複実行防止
-- Session Lifecycle Validator
-- Lifecycle自動テスト
-
-## **D12：学習データ採用条件**
-
-上記「1. D12：学習データ採用条件の合意事項」を正規の確定内容とする。
-
-# **3. 実装必須コンポーネント一覧**
-
-ここが今回の総まとめで最も重要な部分です。
-
-設計合意だけで実装が進むわけではありません。各責務を持つプログラムを実際に作成し、相互に連携させる必要があります。
-
-以下を実装対象として固定します。
-
-## **3.1 コアコンポーネント**
-
-**DataCollector**
-
-既存・拡張必須
-
-Raw Dataの生成・収集・JSONL保存。
-
-必須機能：
-
-- レコード構築
-- ID発行
-- 重複検査
-- JSONシリアライズ
-- Session単位のJSONL追記
-- 書き込み失敗通知
-- 保存先管理
-
-  **Schema Manager**
-
-  新規実装
-
-  Schemaの読み込みとVersion管理。
-
-必須機能：
-
-- JSON Schema読み込み
-- Physical Schema Versionの管理
-- 適用Schemaの選択
-- Schema互換性の管理
-
-  **Validator**
-
-  必須新規実装
-
-  Raw Dataの品質検証。
-
-必須機能：
-
-- Schema Validator
-- Reference Validator
-- Lifecycle Validator
-- Semantic Validator
-- Dataset Validator
-- Validation Report生成
-- Quarantine処理
-
-  **PrivacyFilter**
-
-  必須新規実装
-
-  Raw Data保存前の機密情報対策。
-
-必須機能：
+必須実装対象：
 
 - 認証情報検出
 - 個人情報検出
 - マスキング・除去
+- Privacy Filter Version管理
 - Privacy Report生成
+- 検出・マスキングの自動テスト
 
-  **SessionManager**
+### 7.6 Privacy Report
 
-  必須新規実装
+Privacy Reportには以下を記録する。
 
-  SessionのLifecycle管理。
+- Session IDまたはRecord ID
+- 処理日時
+- Privacy Filter Version
+- 対象フィールド
+- 処理結果
 
-必須機能：
+秘密情報そのもの、復元可能な値、秘密情報を推測できる内容を記録してはならない。
 
-- Session開始・終了
-- 状態遷移
-- R00〜R04生成タイミング管理
-- 異常終了処理
-- 中断処理
-- Recovery
+### 7.7 Raw Data削除の例外
 
-  **DatasetBuilder**
+Raw Dataは原則不変とする。
 
-  必須新規実装
+ただし、**機密情報の削除処理に限り、既存Raw Dataの変更を許可する。**
 
-  Raw DataからTraining Datasetを構築。
+この例外は機密情報の削除・マスキングに限定し、通常の修正・訂正・内容更新には適用しない。
 
-必須機能：
+機密情報削除の実施履歴を管理する場合も、削除対象の秘密情報そのものを履歴に残してはならない。
 
-- Raw Data読み込み
-- 採用条件適用
-- Session / Record単位の選別
-- データ抽出・変換
-- Dataset Manifest生成
-- Selection Report生成
-- 再判定・再生成
+### 7.8 保存・アクセス制御
 
-## **3.2 補助コンポーネント**
+- Raw Dataはローカル保存を基本とする。
+- Raw Dataおよび関連実行データはGitの追跡対象外とする。
+- 外部サービスへの自動アップロードは禁止する。
+- 必要なプログラムのみが読み取る構成にする。
+- Dataset BuilderによるRaw Dataの自動削除は禁止する。
+- 保存期間は一律に設定せず、ユーザーが管理する。
 
-| コンポーネント            | 役割                                        |
-| ------------------ | ----------------------------------------- |
-| ID Generator       | UUID v7発行・重複確認                            |
-| Record Factory     | R00〜R04の構築                                |
-| Evaluation Manager | 中間評価・最終評価の構築と管理                           |
-| Recovery Manager   | 異常終了Sessionの復旧                            |
-| Report Manager     | Validation / Privacy / Selection Report管理 |
-| Version Manager    | Schema・Validator・Criteria等のVersion管理      |
-| Storage Manager    | JSONL・Report・Datasetの保存管理                 |
+---
 
-これらをすべて独立したクラスにする必要はありません。実装規模に応じて統合できますが、責務は明確に分離します。
+## 8. D11：Session Lifecycle・Recovery
 
-# **4. ディレクトリ構成案**
+### 8.1 Session状態
 
-現在の`learning_data/data_collector.py`を出発点として、最終的には次の構成を推奨します。
+Sessionの内部状態は以下とする。
 
+| State | 意味 |
+|---|---|
+| Pending | Session受付済み・開始前 |
+| Running | Session実行中 |
+| Completed | 正常終了 |
+| AbnormalEnded | 予期しない障害による終了 |
+| Interrupted | 意図的な中断またはSession不成立 |
+
+状態遷移は以下とする。
+
+```text
+Pending
+   |
+   v
+Running
+   |
+   +------> Completed
+   |
+   +------> AbnormalEnded
+   |
+   +------> Interrupted
 ```
+
+PendingおよびRunningは内部Lifecycle管理上の状態である。
+
+Raw Dataとして確定保存されるR01の`status`は、以下の終端状態のみとする。
+
+- `Completed`
+- `AbnormalEnded`
+- `Interrupted`
+
+### 8.2 Session開始
+
+- Session IDを発行する。
+- R00をメモリ上で初期化する。
+- R01の情報をメモリ上で初期化する。
+- Session StateをRecovery用に永続化する。
+- Sessionの状態を管理する。
+
+R00は受付時点ではRaw Dataとして保存しない。
+
+### 8.3 R00の保存
+
+R00はSession受付時にメモリ上で初期化し、Session成立前の対話やConfirmed Prompt等の情報を更新する。
+
+**R00はSession終了時に確定し、Raw Dataとして一度だけ保存する。**
+
+### 8.4 R01の保存
+
+R01はSession開始時にメモリ上で初期化し、Session終了時に最終状態を確定してRaw Dataとして保存する。
+
+保存時の`status`はCompleted、AbnormalEnded、Interruptedのいずれかとする。
+
+### 8.5 R02/R03の保存
+
+- R02はModel Interactionごとに生成する。
+- R03はInterpretationごとに生成する。
+- それぞれのレコードは確定した段階で保存する。
+- R02/R03の順序は`previous_record_id`で管理する。
+
+### 8.6 正常終了
+
+正常終了時は以下を実施する。
+
+1. Session状態をCompletedにする。
+2. 必要なR02/R03を保存する。
+3. R00を確定・保存する。
+4. R01を確定・保存する。
+5. Session全体のValidationを実施する。
+6. Validation Reportを生成する。
+7. ユーザーが最終評価を行った場合はR04を生成する。
+
+R04は最終評価が行われた場合のみ生成する。
+
+### 8.7 異常終了
+
+予期しない障害によって処理を継続できなくなった場合はAbnormalEndedとする。
+
+- 取得済みの情報を可能な限り保持する。
+- 未確定情報を無理に補完しない。
+- `interruption_reason`に理由を記録する。
+- 可能な範囲でSessionを終了処理する。
+- 後からValidationを実施できる状態にする。
+
+### 8.8 意図的中断
+
+ユーザーまたは制御上の判断で処理を中断した場合はInterruptedとする。
+
+- 実行中処理を安全に停止する。
+- 取得済み情報を保存する。
+- 中断理由を記録する。
+- 未完了の処理を正常完了として扱わない。
+
+### 8.9 Recovery
+
+プロセス停止、OS停止、電源断などによってSessionが正常な終了処理を完了できなかった場合、次回起動時にRecoveryを実施する。
+
+RecoveryはRaw Dataとは別の永続化されたSession Stateを利用して、未完了Sessionを検出する。
+
+#### 基本方針
+
+- Recovery用Session StateをRaw Dataとは別に永続化する。
+- Raw Dataの通常の確定・保存方針を変更しない。
+- R00はSession受付時にメモリ上で初期化し、Session終了時に保存する方針を維持する。
+- 既存Raw Dataを通常のRecovery処理で書き換えない。
+- 不足する終了情報を補う場合は、Recovery処理として明示的に管理する。
+- 正常終了とRecoveryによる終了処理を区別する。
+- Recoveryは冪等に実行できること。
+- 同一Sessionに対するRecoveryの重複実行を防止する。
+
+#### Recovery Managerの責務
+
+- 未完了Sessionの検出
+- Session Stateの読み込み
+- Raw Dataの保存状況確認
+- R01の存在確認
+- 必要な終了情報の確定
+- Recovery結果の記録
+- Recoveryの重複実行防止
+- Recovery中の異常終了への対応
+
+Session Stateに保持する情報、永続化タイミング、Recoveryの詳細な処理順序、Recovery Reportの具体的なSchemaは実装仕様で定義する。
+
+---
+
+## 9. D12：Dataset Builder
+
+### 9.1 責務
+
+Dataset BuilderはRaw Dataから学習目的に応じたTraining RecordおよびTraining Datasetを生成する。
+
+DataCollectorやValidatorは学習価値を判断しない。
+
+| Component | Responsibility |
+|---|---|
+| DataCollector | Raw Dataの収集・保存 |
+| Validator | Raw Dataの品質・整合性検証 |
+| Dataset Builder | 学習目的に応じた採用判定・抽出・変換 |
+
+### 9.2 採用判定単位
+
+採用判定は以下の2単位で行う。
+
+- Session単位
+- Record単位
+
+Session全体が不採用でも、個別のR02/R03に学習価値があれば採用できる。
+
+個別レコードを抽出する場合も、学習に必要なコンテキストや参照関係を保持する。
+
+### 9.3 基本採用条件
+
+通常の学習データとして採用するには、以下を満たす必要がある。
+
+- Schema検証に合格している。
+- 参照整合性検証に合格している。
+- Session Lifecycle検証に合格している。
+- Privacy検証に合格している。
+- 必要な学習情報が存在する。
+- 学習目的に適合する。
+
+検証失敗データを調査・改善目的で利用することは許容する。ただし通常の学習データとは区別する。
+
+### 9.4 Session状態と採用可否
+
+| Session State | 方針 |
+|---|---|
+| Completed | 採用候補 |
+| AbnormalEnded | 原則として個別評価 |
+| Interrupted | 原則として個別評価 |
+| 状態不明 | 通常の学習データには採用しない |
+
+Session状態だけで一律に採用・不採用を決定しない。
+
+未完了の処理結果を正常完了として扱ってはならない。
+
+### 9.5 R04の評価と採用可否
+
+R04のPass/Failと採用可否を直接結び付けない。
+
+- Pass：成功例として採用候補。
+- Fail：失敗例として採用候補。
+- 未評価：学習目的に応じて判断。
+
+Failを理由に一律除外しない。失敗例にも学習価値がある。
+
+### 9.6 Learning Modeとの関係
+
+| Learning Mode | 利用できる情報 |
+|---|---|
+| None | Raw Data収集なし。採用対象なし |
+| ResultOnly | 最終成果物・最終評価を中心に判定 |
+| All | 中間評価・最終評価の両方を利用可能 |
+
+ResultOnlyで中間評価が存在しないことを不備として扱わない。
+
+Allでも、中間評価スコアが低いことだけを理由に必ず除外するわけではない。
+
+### 9.7 中間評価スコア
+
+中間評価の0〜5スコアについて、固定の採用閾値は設けない。
+
+評価スコアはDataset Builderの抽出条件として利用できるようにする。
+
+学習目的に応じて、高評価データ・低評価データのどちらも利用できる。
+
+### 9.8 採用判定結果の保存
+
+採用判定結果をRaw Dataに追記しない。
+
+Dataset ManifestまたはSelection Reportで管理する。
+
+最低限、以下を記録する。
+
+- 対象Session ID
+- 対象Record ID
+- 採用・不採用の判定
+- 判定理由
+- Dataset Selection Criteria Version
+- Dataset Builder Version
+- 判定日時
+- 対象Dataset ID
+
+### 9.9 Version管理
+
+以下を独立して管理する。
+
+- Logical Schema Version
+- Physical Schema Version
+- Validator Version
+- Evaluation Criteria Version
+- Privacy Filter Version
+- Dataset Selection Criteria Version
+- Dataset Builder Version
+
+### 9.10 再判定
+
+過去のRaw Dataに対する採用判定の再実行を許可する。
+
+- Raw Dataは変更しない。
+- 新しいSelection Criteria Versionで再判定する。
+- 過去のSelection Reportを保持する。
+- 新しいDatasetは別成果物として生成する。
+- 過去のDatasetを自動上書きしない。
+
+### 9.11 Dataset出力
+
+Dataset Builderは、採用したRaw Dataから学習目的に応じたTraining Recordを生成する。
+
+出力形式、Dataset ID、Dataset Version、ファイル構成、再生成時の識別方法は、Dataset Builderの詳細設計で定義する。
+
+Raw Dataの保存形式とTraining Datasetの出力形式は別の仕様として扱う。
+
+---
+
+## 10. 必須実装コンポーネント
+
+以下の責務を持つ機能は必ず実装する。責務ごとに独立したクラスやファイルを作成することまでは要求しない。
+
+| No. | Component | Responsibility |
+|---|---|---|
+| 1 | DataCollector | Record構築・収集・JSONL保存 |
+| 2 | JSON Schema | R00〜R04の物理構造定義 |
+| 3 | SchemaValidator | JSON Schemaによる構造検証 |
+| 4 | ReferenceValidator | ID・参照整合性検証 |
+| 5 | LifecycleManager | Session状態・遷移管理 |
+| 6 | SemanticValidator | 意味的整合性検証 |
+| 7 | DatasetValidator | Dataset全体の検証 |
+| 8 | Validation Report Generator | 検証結果の出力 |
+| 9 | QuarantineHandler | 不正入力の隔離 |
+| 10 | PrivacyFilter | 認証情報・個人情報の検出とマスキング |
+| 11 | PrivacyReport | Privacy処理結果の記録 |
+| 12 | RecoveryManager | 未完了Sessionの検出・復旧 |
+| 13 | DatasetBuilder | 採用判定・抽出・変換 |
+| 14 | DatasetSelectionCriteria | 学習目的別の採用条件 |
+| 15 | SelectionReport / Dataset Manifest | 採用判定・Dataset構成の記録 |
+| 16 | Version Management | 各種Versionの管理 |
+| 17 | Test Suite | 正常系・異常系・境界値の自動テスト |
+
+### 10.1 Validatorの必須性
+
+Validatorは必須実装とする。
+
+Schema Validatorだけでなく、Reference、Lifecycle、Semantic、Datasetの各検証を実装する。
+
+### 10.2 DataCollectorの責務
+
+DataCollectorはRaw Dataの構築・収集・保存を担当する。
+
+学習価値の判断、評価結果の自動生成、機密情報の無条件保存を行わない。
+
+### 10.3 Dataset Builderの責務
+
+Dataset BuilderはRaw Dataの品質を検証するValidatorとは別の責務として、学習目的に対する採用判定とデータ変換を行う。
+
+---
+
+## 11. 推奨ディレクトリ構成
+
+以下は責務を分離するための構成案であり、確定したファイル配置ではない。
+
+```text
 OllamaToolCallingMvp/
 │
 ├── learning_data/
@@ -1071,6 +1090,7 @@ OllamaToolCallingMvp/
 │   │
 │   ├── session/
 │   │   ├── session_manager.py
+│   │   ├── session_state_store.py
 │   │   └── recovery_manager.py
 │   │
 │   ├── validation/
@@ -1104,6 +1124,7 @@ OllamaToolCallingMvp/
 ├── data/
 │   ├── raw/
 │   ├── quarantine/
+│   ├── session_states/
 │   ├── validation_reports/
 │   ├── privacy_reports/
 │   └── datasets/
@@ -1120,13 +1141,13 @@ OllamaToolCallingMvp/
     └── test_dataset_builder.py
 ```
 
-これは確定したファイル構成ではなく、合意済み責務を実装するための構成案です。
+Raw Data、Session State、Quarantine、Report、Datasetなどの実行時データはGit追跡対象外とする。
 
-特に、現在の`learning_data/data_collector.py`を必ずこの通りに分割するという意味ではありません。実装時に依存関係を確認して決定します。
+---
 
-# **5. 推奨実装順序**
+## 12. 推奨実装順序
 
-依存関係を考慮すると、次の順序が合理的です。
+依存関係を考慮し、以下の順序で実装する。
 
 1. **Schemaの正式定義**
    - JSON Schema Draft 2020-12
@@ -1135,208 +1156,134 @@ OllamaToolCallingMvp/
    - 必須・NULL制約
    - ID・参照形式
    - Evaluation構造
+   - 修正元参照
 
-   D01〜D08の合意内容を機械検証可能な形式にする。
-2. **基本基盤の実装**
+2. **基本基盤**
    - Schema Manager
    - ID Generator
    - Record Factory
    - Storage Manager
 
-   Raw Dataを正しい形式で生成・保存できるようにする。
 3. **DataCollectorの拡張**
    - Session単位のJSONL保存
    - 1レコード1回の追記
    - 書き込みエラー処理
    - ID重複検査
 
-   現在のDataCollectorを実用的な収集機構に発展させる。
-4. **Validatorの実装**
+4. **Validator**
    - Schema Validator
    - Reference Validator
+   - Lifecycle Validator
    - Semantic Validator
    - Dataset Validator
    - Validation Report
    - Quarantine
 
-   ここは独立した実装工程として必須。
-5. **PrivacyFilterの実装**
-   - 機密情報検出
-   - マスキング
+5. **PrivacyFilter**
+   - 認証情報検出
+   - 個人情報検出
+   - マスキング・除去
    - Privacy Report
    - Git追跡除外
 
-   保存前のデータ保護を実現する。
-6. **Evaluation Managerの実装**
+6. **Evaluation Manager**
    - 中間評価
    - 最終評価
+   - 評価主体の制限
    - 評価基準Version管理
-   - 評価データの構築
 
-   D08の評価構造を実装する。
-7. **SessionManager・Recoveryの実装**
+7. **SessionManager・Recovery**
    - Lifecycle状態管理
    - R00〜R04の生成制御
+   - Session State永続化
    - 異常終了検出
    - Recovery
    - Recovery重複防止
 
-   D11のSession管理を完成させる。
-8. **Dataset Builderの実装**
-   - 採用条件
+8. **Dataset Builder**
+   - Selection Criteria
    - 採用判定
    - 抽出・変換
    - Manifest / Selection Report
-   - 再判定
+   - 再判定・再生成
 
-   D12の学習データ構築を実現する。
-9. **統合テスト・仕様整合性確認**
+9. **統合テスト**
    - 正常Session
    - 異常終了Session
    - 中断Session
+   - Recovery
    - ID重複
    - 参照破損
    - 不正JSON
    - 機密情報検出
+   - 修正元参照
    - Dataset再生成
    - Version変更
 
-   全コンポーネントを統合して検証する。
+---
 
-# **6. 実装時に特に注意すべき未確定・要詳細化事項**
+## 13. 詳細設計で確定する事項
 
-ここは、合意済み事項と混同しないよう明確にしておきます。
+本書で基本方針は確定しているが、実装前または実装中に詳細化が必要な事項を以下に示す。
 
-今回のD01〜D12で基本方針は確定しましたが、すべてのフィールドや処理アルゴリズムが決まったわけではありません。
+| 項目 | 詳細化する内容 |
+|---|---|
+| R00〜R04内部構造 | object内部の全フィールド、型、制約 |
+| Evaluation内部構造 | 複数評価オブジェクト、評価項目、評価対象外の表現 |
+| 修正レコード | `correction_of_record_id`のJSON Schema制約、参照検証 |
+| JSON Schema | `additionalProperties`、条件分岐、レコード種別識別 |
+| Validator | Critical / Error / Warningの具体的判定基準 |
+| Quarantine | 保存形式、保存失敗時の処理 |
+| Privacy Filter | 検出ルール、誤検出・検出漏れの扱い |
+| Recovery | Session Stateの具体的な項目、永続化タイミング、復旧順序 |
+| 複数プロセス制御 | ID発行・Recovery・JSONL書き込みの排他方式 |
+| JSONL耐久性 | flush、fsync等の永続化保証 |
+| Dataset Builder | 学習方式別の変換規則・出力形式 |
+| Dataset Version | Dataset ID、Version、再生成・保存規則 |
+| 日付ディレクトリ | Session受付日を確定するタイムゾーン |
 
-実装前または実装中に詳細化する必要がある事項があります。
+これらは今回の合意を覆すものではなく、実装可能な詳細仕様に落とし込むための残作業である。
 
-| 項目              | 詳細化が必要な内容                                         |
-| --------------- | ------------------------------------------------- |
-| R00〜R04の内部構造    | object内部の全フィールド、型、制約                              |
-| 修正レコード          | 元レコードID・修正理由・修正関係の表現                              |
-| 中間評価            | UserとOCAの評価を1つの`intermediate_evaluation`内でどう表現するか |
-| 評価対象外           | 未評価と評価対象外の識別方法                                    |
-| JSON Schema     | `additionalProperties`の扱い、条件分岐、各レコードの識別方法         |
-| Validator       | Critical / Error / Warningの具体的判定基準                |
-| Quarantine      | 不正入力の保存形式・保存失敗時の処理                                |
-| Privacy Filter  | 検出ルール、マスキング対象、誤検出時の扱い                             |
-| R01 Recovery    | R00・R02等から未完了Sessionを検出する具体的方法                    |
-| 複数プロセス制御        | ID発行・Recovery・JSONL書き込みの排他方式                      |
-| Dataset Builder | 学習方式別の変換規則・出力形式                                   |
-| Dataset Version | Datasetの識別子・再生成・保存規則                              |
+---
 
-これらは今回の合意を覆すものではありません。実装可能な詳細仕様に落とし込むための残作業です。
+## 14. 実装完了の判定基準
 
-特に、以下の3点は実装時に注意が必要です。
+| No. | 完了条件 |
+|---|---|
+| 1 | JSON Schemaが正式に定義されている |
+| 2 | R00〜R04の生成処理が実装されている |
+| 3 | UUID v7発行と全Dataset横断の一意性検査が実装されている |
+| 4 | Session単位のJSONL保存が実装されている |
+| 5 | Raw Dataの不変性と機密情報削除例外が実装されている |
+| 6 | Raw Dataおよび実行時データがGit追跡対象外である |
+| 7 | ValidatorのL1〜L3検証が実装されている |
+| 8 | Validation Reportが生成される |
+| 9 | Quarantineが実装されている |
+| 10 | PrivacyFilterが実装されている |
+| 11 | Privacy Reportが生成される |
+| 12 | Session Lifecycle管理が実装されている |
+| 13 | Recovery用Session Stateが永続化される |
+| 14 | 異常終了後のRecoveryが実装されている |
+| 15 | Evaluation Managerが実装されている |
+| 16 | 評価主体がUser / Administratorに制限されている |
+| 17 | Dataset Builderが実装されている |
+| 18 | Selection Report / Dataset Manifestが生成される |
+| 19 | Version管理が実装されている |
+| 20 | 正常系・異常系・境界値の自動テストが通る |
+| 21 | Schemaと実装の整合性が確認されている |
 
-**① 修正レコードとR00〜R04の関係**
+Learning Data収集システムが単独で動作し、上記の実装とテストが完了するまでは、実際のOCAプロンプト実行やOllamaを利用した学習データ収集を再開しない。
 
-D07では修正版を新しいRaw Dataとして作成すると合意しましたが、修正版を既存のR00〜R04のどの種類として表現するか、あるいは補正専用のレコード種別を追加するかは未確定です。
+それまでは固定データおよびMockを利用した実装・テストに限定する。
 
-**② 中間評価の複数評価主体**
+---
 
-D08ではUserとOCAの両方を評価主体として認めましたが、現行の`intermediate_evaluation`が単一の評価オブジェクトである場合、複数主体の評価をどのように格納するかを物理Schemaで確定する必要があります。
+## 15. 文書管理
 
-**③ R01のRecovery**
+本書はD01〜D12の合意内容および実装要件を統合した設計文書である。
 
-R01はSession終了時に確定するため、異常終了時にはR01が存在しない状態が発生します。
+個々のフィールドの物理構造・型・必須条件・制約は、`OCA-Learning-Data-Schema.md`およびJSON Schemaを正規の定義とする。
 
-そのため、R00や保存済みR02/R03から未完了Sessionを検出する方法、Recoveryの排他制御、復旧処理の冪等性を具体化する必要があります。
+本書とSchemaに矛盾が発生した場合は、D01〜D12で合意した設計決定を基準としてSchemaを改訂する。ただし、物理Schemaの具体的な制約は、合意内容を満たす形でJSON Schemaに定義する。
 
-# **7. 実装完了の判定基準**
-
-最後に、Learning Data収集システムを完成と判断する条件を整理します。
-
-単にDataCollectorがJSONLを書けるだけでは完成ではありません。
-
-| No. | 完了条件                                      |
-| --- | ----------------------------------------- |
-| 1   | JSON Schemaが正式に定義されている                    |
-| 2   | R00〜R04の生成処理が実装されている                      |
-| 3   | UUID v7発行と一意性検査が実装されている                   |
-| 4   | Session単位のJSONL保存が実装されている                 |
-| 5   | Raw Dataの不変性が保証されている                      |
-| 6   | Validatorが実装され、3段階の検証ができる                 |
-| 7   | Validation Reportが生成される                   |
-| 8   | Quarantineが実装されている                        |
-| 9   | PrivacyFilterが実装されている                     |
-| 10  | Privacy Reportが生成される                      |
-| 11  | Session Lifecycle管理が実装されている               |
-| 12  | 異常終了後のRecoveryが実装されている                    |
-| 13  | Evaluation Managerが実装されている                |
-| 14  | Dataset Builderが実装されている                   |
-| 15  | Selection Report / Dataset Manifestが生成される |
-| 16  | Version管理が実装されている                         |
-| 17  | 正常系・異常系の自動テストが通る                          |
-| 18  | Schemaと実装の整合性が確認されている                     |
-
-**開発再開条件**
-
-上記の実装とテストが完了し、Learning Data収集システムが単独で動作することを確認してから、OCAを使った実際の開発・プロンプト実行を再開する。
-
-それまでは固定データ・Mockを利用した実装とテストに限定する。
-
-# **8. 最終整理**
-
-今回のD01〜D12によって、OCA Learning Dataの基本設計は以下のように定まりました。
-
-```
-                   OCA
-                    |
-                    v
-              SessionManager
-                    |
-          +---------+---------+
-          |                   |
-          v                   v
-      R00 / R01          R02 / R03
-          |                   |
-          +---------+---------+
-                    |
-                    v
-              DataCollector
-                    |
-                    v
-               PrivacyFilter
-                    |
-                    v
-                 Validator
-                    |
-                    v
-                Raw Data
-                 (JSONL)
-                    |
-          +---------+---------+
-          |                   |
-          v                   v
-     Validation          Recovery
-       Report              |
-          |                |
-          +---------+------+
-                    |
-                    v
-              Dataset Builder
-                    |
-          +---------+---------+
-          |                   |
-          v                   v
-      採用判定             データ変換
-          |                   |
-          +---------+---------+
-                    |
-                    v
-             Training Dataset
-```
-
-※図は責務の概念図です。Recoveryは通常のDataset Builder処理とは独立したLifecycle管理機能として動作します。
-
-**今回の合意で特に重要なのは、Raw Dataの収集・検証・保護・評価・学習データ化を、それぞれ独立した責務として整理できたことです。**
-
-これによって、LLMにすべての処理を任せるのではなく、データ構造の検証や参照整合性、機密情報の除去、Sessionの復旧などをPythonプログラムで機械的に実行できる設計になっています。
-
-また、今回明示的に追加した**Validatorの実装は必須要件**です。総まとめから漏らしてはいけない項目として固定します。
-
-今後はこの合意内容を基準に、まずJSON Schemaを正式に定義し、それを基にMarkdown仕様書を改訂してから実装へ進むのが適切です。
-
-なお、この総まとめはD01〜D12の合意内容を統合したものであり、まだ実装完了を意味するものではありません。実装時に検出された矛盾や不足は、必要に応じてSchemaと仕様書へ反映します。
+実装時に問題が発見された場合は、推測で仕様を変更せず、問題と影響範囲を確認したうえで必要な設計変更を行う。
