@@ -50,6 +50,8 @@ R00〜R04のすべてに、以下の共通項目を保持する。
 |---|---|
 | `record_id` | レコード固有ID |
 | `session_id` | 所属SessionのID |
+| `record_created_at`| *** |
+| `correction_of_record_id` | *** |
 | `logical_schema_version` | Logical Schema Version |
 | `physical_schema_version` | Physical Schema Version |
 | `oca_version` | OCA Version |
@@ -189,7 +191,10 @@ Schemaで定義された項目は原則すべて必須とする。
 
 #### 共通項目
 
-すべて必須・NULL不可。
+| `record_created_at`| 必須・NULL不可 |
+| `correction_of_record_id` | 通常NULL・修正版必須 |
+
+その他は必須・NULL不可。
 
 #### R00
 
@@ -318,7 +323,7 @@ R00〜R04のすべてのレコード種別について、修正版レコード�
 
 修正版レコードには以下のルールを適用する。
 
-- 通常レコードには本項目を設定しない。
+- 通常レコードには本項目を通常はNULL、省略禁止。
 - 修正版レコードでは必須とする。
 - 修正版は通常レコードとは別の新しい`record_id`を持つ独立したRaw Dataレコードとする。
 - 参照先は実在すること。
@@ -962,6 +967,8 @@ Tool実行中にプロセスが停止した場合、初期版R02は残るが、T
 
 #### R03
 
+R03はInterpretationが生成された時点で初期版を保存する。保存前に取得した中間評価は初期版に含めることができる。保存後に取得した中間評価は、修正版R03を作成して記録する。
+
 ### 8.6 正常終了
 
 正常終了時は以下を実施する。
@@ -1158,8 +1165,6 @@ Dataset ManifestまたはSelection Reportで管理する。
 - 対象Dataset ID
 
 修正版レコードの選択および修正元との置換処理は、9.2で定義した手順に従う。本節では修正版の選択ロジックを再定義しない。
-
-#### 修正版レコードの選択
 
 9.2で定義した手順に従う
 
