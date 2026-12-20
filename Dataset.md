@@ -50,7 +50,6 @@ R00〜R04のすべてに、以下の共通項目を保持する。
 |---|---|
 | `record_id` | レコード固有ID |
 | `session_id` | 所属SessionのID |
-| `record_created_at`| *** |
 | `correction_of_record_id` | *** |
 | `logical_schema_version` | Logical Schema Version |
 | `physical_schema_version` | Physical Schema Version |
@@ -191,7 +190,6 @@ Schemaで定義された項目は原則すべて必須とする。
 
 #### 共通項目
 
-| `record_created_at`| 必須・NULL不可 |
 | `correction_of_record_id` | 通常NULL・修正版必須 |
 
 その他は必須・NULL不可。
@@ -589,9 +587,8 @@ R02およびR03に対する中間評価を、それぞれのレコード内に�
 1. 修正元の全項目を複写する
 2. 新しい`record_id`を発行する
 3. `correction_of_record_id`に修正元の`record_id`を設定する
-4. `record_created_at`に修正版の生成日時を設定する
-5. 既存の評価オブジェクトを変更せず、新しい評価オブジェクトを配列の末尾へ追加する
-6. 修正版をJSONLへ追記する
+4. 既存の評価オブジェクトを変更せず、新しい評価オブジェクトを配列の末尾へ追加する
+5. 修正版をJSONLへ追記する
 
 対象レコードが未評価で、`intermediate_evaluation`がnullの場合は、１件の評価オブジェクトを持つ配列に置き換える
 
