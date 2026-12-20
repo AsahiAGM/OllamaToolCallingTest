@@ -886,13 +886,19 @@ Tool実行後にLLMへ返されるToolResultは、対応するTool Calling要求
 | `record_id` | R02レコード固有ID |
 | `session_id` | 所属Session |
 | `previous_record_id` | 直前のR02 / R03レコードのID |
-| `created_at` | 相互作用の発生日時 |
+| `created_at` | Raw Dataレコード自体の生成日時 |
 | `request_messages` | LLMへ送信した入力messages |
 | `tool_definitions` | LLMに提示したTool定義 |
 | `response` | LLMが生成した応答内容 |
 | `tool_results` | Tool実行後に得られた結果 |
 | `tool_errors` | Tool実行時のエラーのうち、LLMへ返された情報 |
 | `intermediate_evaluation` | R02に対する中間評価。未評価の場合NULL |
+
+`created_at`はRaw Dataレコードを生成した日時を示す。
+相互作用や解釈の発生日時とは区別する。
+
+修正版レコードの場合も、修正版自身の生成日時を記録する。
+修正元レコードの生成日時を引き継いではならない。
 
 ただし、intermediate_evaluationは未評価状態をNULLで表現するため、
 配列型であってもNULLを許容する例外とする。
@@ -1028,12 +1034,18 @@ R03の`tasks`は、OCAが解釈・分解したタスクおよび実行順序を�
 | `tasks` | 分解したタスクおよび実行順序 |
 | `assumptions` | OCAが置いた仮定 |
 | `ambiguities` | 解釈できなかった点 |
-| `created_at` | 作成日時 |
+| `created_at` | Raw Dataレコード自体の生成日時 |
 | `intermediate_evaluation` | R03に対する中間評価。未評価の場合NULL |
 
 ただし、intermediate_evaluationは未評価状態をNULLで表現するため、
 配列型であってもNULLを許容する例外とする。
 評価済みの場合は1件以上の評価オブジェクトを持つ配列とする。
+
+`created_at`はRaw Dataレコードを生成した日時を示す。
+相互作用や解釈の発生日時とは区別する。
+
+修正版レコードの場合も、修正版自身の生成日時を記録する。
+修正元レコードの生成日時を引き継いではならない。
 
 #### Interpretationの保存単位
 
@@ -1183,7 +1195,23 @@ R04はSession全体に対する最終評価であり、`session_id`以外の関�
 | R01 | `session_id` | Sessionの状態管理 |
 | R02 | `session_id`, `previous_record_id` | 所属Session・時系列 |
 | R03 | `session_id`, `previous_record_id`, `source_response_record_id` | 所属Session・時系列・解釈根拠 |
+| R02 / R03 | `correction_of_record_id` | 修正元レコードとの代替関係 |
 | R04 | `session_id` | 評価対象Session |
+
+#### 修正版レコードの関連付け
+
+`correction_of_record_id`は修正版レコードが代替する修正元レコードを参照する。
+
+- 通常レコードには存在しない。
+- 修正版レコードでは必須とする。
+- 参照先は同一Session内の同種レコードとする。
+- 参照先は実在しなければならない。
+- 自己参照および循環参照を禁止する。
+- 修正元レコードはRaw Data上に保持する。
+- 修正版は新しいrecord_idを持つ独立したレコードとする。
+
+`previous_record_id`は通常のR02/R03処理順序を管理し、`correction_of_record_id`は修正元との代替関係を管理する。
+修正版の生成によって、通常の処理順序チェーンを変更してはならない。
 
 #### previous_record_id
 
@@ -1450,6 +1478,20 @@ Session StateはRaw Dataではなく、Session LifecycleおよびRecoveryの管�
 
 Session Stateの具体的なフィールド、永続化タイミング、Recovery時の処理順序は実装仕様で定義する。
 
+#### R00の未保存データとRecovery
+
+R00はSession受付時にメモリ上で初期化し、Session終了時に確定・保存する。
+
+Session終了前にプロセスが異常終了した場合、未保存のR00データは失われることを許容する。
+
+- Recovery用Session StateにはR00の途中経過を保存しない。
+- Recovery用Session Stateを利用してR00を復元してはならない。
+- R00の未保存データ消失はRecoveryの失敗とは扱わない。
+- Recoveryは既に保存されたRaw DataおよびSession Stateを対象とする。
+- R00が存在しない場合、Recovery処理によってR00を推測・再構成してはならない。
+
+Recovery用Session StateはSession Lifecycleの復旧管理に使用し、R00の内容を保全する目的では使用しない。
+
 ### 7.7 Git追跡対象外データ
 
 Raw DataはGitの追跡対象外とする。
@@ -1504,6 +1546,38 @@ D01〜D12の基本設計は合意済みである。
 - Dataset Builderの出力形式およびVersion管理
 
 これらは基本設計の再検討ではなく、合意済み方針を実装可能な詳細仕様へ展開する工程である。
+
+### 実装時へのValidatorへの反映
+
+実装時のValidatorへの反映
+今回の変更は文書だけで終わらせず、ValidatorとDataset Builderの実装要件にも反映させる必要があります。
+対象	必要な検証・処理
+Reference Validator	correction_of_record_idの参照先存在・同一Session・同種レコード・自己参照・循環参照を検証
+Semantic Validator	修正版と通常レコードの関連付けの整合性を検証
+Dataset Validator	修正元と有効な修正版が同一Datasetに重複採用されていないことを検証
+Dataset Builder	修正元を除外し、有効な修正版を代替候補として扱う
+Recovery Manager	R00の未保存データを復元対象に含めない
+Test Suite	修正元・修正版・多段修正・循環参照・R00消失をテスト
+特に、以下のテストは必須です。
+
+```text
+修正元 A
+  |
+  +-- 修正版 B
+        |
+        +-- 修正版 C
+
+Raw Data:
+  A, B, C
+
+通常の学習対象:
+  C
+```
+
+AとBはRaw Dataに残るが、通常の学習対象には採用しない。
+
+
+ただし、これはCが通常のSelection Criteriaを満たす場合です。修正版だからといって、無条件に採用するわけではありません。
 
 ## 10. バージョン履歴
 
