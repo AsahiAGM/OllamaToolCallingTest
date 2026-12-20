@@ -304,14 +304,14 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
                     v
        [Learning ModeがAllか]
                     |
-          +---------+---------+
-          |                   |
-         Yes                  No
-          |                   |
-          v                   |
-     [R02を評価]               |
-          |                   |
-          +---------+---------+
+          +---------+---------------+
+          |                         |
+         Yes                       No
+          |                         |
+          v                         |
+[User / AdministratorがR02を評価]    |
+          |                         |
+          +---------+---------------+
                     |
                     v
        [OCAの解釈をR03に記録]
@@ -319,14 +319,14 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
                     v
        [Learning ModeがAllか]
                     |
-          +---------+---------+
-          |                   |
-         Yes                  No
-          |                   |
-          v                   |
-     [R03を評価]               |
-          |                   |
-          +---------+---------+
+          +---------+---------------+
+          |                         |
+         Yes                        No
+          |                         |
+          v                         |
+[User / AdministratorがR03を評価]    |
+          |                         |
+          +---------+---------------+
                     |
                     v
        [確定済みシーケンスに従い]
@@ -354,7 +354,7 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
           正常に完了      異常により失敗    意図的に中断
               |               |               |
               v               v               v
-      [NormalCompleted] [AbnormalEnded]  [Interrupted]
+      [Completed] [AbnormalEnded]  [Interrupted]
               |               |               |
               +---------------+---------------+
                               |
@@ -366,7 +366,7 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
                    Yes                  No
                     |                   |
                     v                   v
-             [NormalCompletedか]  [Git復元管理なし]
+             [Completedか]  [Git復元管理なし]
                     |
           +---------+---------+
           |                   |
@@ -516,7 +516,7 @@ Session内部のLifecycle管理では、PendingおよびRunningも使用する�
 
 Learning ModeがNone以外の場合、以下のように扱う。
 
-- `NormalCompleted`の場合、Sessionの成果物をGit Commitし、そのSHAを記録する。
+- `Completed`の場合、Sessionの成果物をGit Commitし、そのSHAを記録する。
 - `AbnormalEnded`の場合、Baseline Commit SHAが確定していれば、Git CommitせずBaseline Commitへ復元する。
 - `Interrupted`の場合、Baseline Commit SHAが確定していれば、Git CommitせずBaseline Commitへ復元する。
 - Session不成立の場合もInterruptedとして扱う。ただし、Baseline Commit SHAが未確定の場合は復元しない。
@@ -529,11 +529,11 @@ Learning ModeがNoneの場合はLearning Dataを収集しないため、本仕�
 
 復元対象の詳細（tracked/untracked/ignored files等）、Working Treeの事前条件、復元失敗時の処理はRuntime仕様で定義する。本仕様は復元コマンドや実装手順を規定しない。
 
-#### NormalCompleted
+#### Completed
 
 確定したToolCallingTaskおよび実行シーケンスに従い、計画された処理をすべて完了した状態。
 
-NormalCompletedは、要求・目的を達成したことを意味しない。成果物が要求を満たしているかどうかは、Session終了後の人間による評価で判定する。
+Completedは、要求・目的を達成したことを意味しない。成果物が要求を満たしているかどうかは、Session終了後の人間による評価で判定する。
 
 #### AbnormalEnded
 
@@ -568,7 +568,7 @@ Sessionの状態と、成果物の要求達成度は独立した評価軸とす�
 
 #### 軸A：Sessionの処理状態
 
-- NormalCompleted
+- Completed
 - AbnormalEnded
 - Interrupted
 
@@ -583,7 +583,7 @@ Sessionによって生成された成果物が、ユーザーの要求・目的�
 
 両者を同一視してはならない。
 
-- NormalCompletedであっても、成果物が要求を満たしていなければFailと評価される。
+- Completedであっても、成果物が要求を満たしていなければFailと評価される。
 - AbnormalEndedまたはInterruptedの場合も、評価可能な成果物が存在すれば評価できる。
 - 評価を実施していない場合はR04を生成しない。
 - 評価未実施とFailを混同してはならない。
@@ -764,10 +764,6 @@ LLMとRuntimeを別々のトップレベル項目として管理せず、同一�
 
 Session中のLLMモデルまたはRuntime構成の変更は許可しない。変更が必要になった場合は、現在のSessionをInterruptedとして終了し、新しいSessionとして実行する。
 
-#### 共通メタデータの管理
-
-Schema Version、OCA Version、Collector Version、実行環境などの共通メタデータはR00にのみ保持する。R01〜R04には重複して保持しない。
-
 #### 保存・確定タイミング
 
 - R00は依頼受付時点で作成する。
@@ -790,7 +786,7 @@ Schema Version、OCA Version、Collector Version、実行環境などの共通�
 | `completed_at` | Session管理単位の終了日時 |
 | `interruption_reason` | 中断理由 |
 | `baseline_commit_sha` | Clean確認成功後に取得したBaseline Commit SHA |
-| `final_commit_sha` | NormalCompleted時の最終Commit SHA |
+| `final_commit_sha` | Completed時の最終Commit SHA |
 
 #### Session ID
 
@@ -821,7 +817,7 @@ R01が確定保存される時点でstatusは必ず終端状態となり、NULL�
 
 - `started_at`はSessionが成立した日時を示す。
 - Session不成立の場合はNULLとする。
-- `completed_at`はNormalCompleted、AbnormalEnded、Interruptedのいずれの場合も、Session管理単位の終了日時を示す。
+- `completed_at`はCompleted、AbnormalEnded、Interruptedのいずれの場合も、Session管理単位の終了日時を示す。
 - Sessionが終了するまでは`completed_at`をNULLとする。
 
 Session不成立の場合は`status`を`Interrupted`とし、`interruption_reason`にSession不成立の理由を記録する。
@@ -849,7 +845,7 @@ Learning ModeがNoneの場合はBaseline Commit SHAを取得・記録しない�
 
 #### final_commit_sha
 
-NormalCompletedの場合は成果物のGit Commitを実施し、そのCommit SHAを`final_commit_sha`に記録する。
+Completedの場合は成果物のGit Commitを実施し、そのCommit SHAを`final_commit_sha`に記録する。
 
 AbnormalEndedまたはInterruptedの場合はGit Commitを実施せず、`final_commit_sha`はNULLとする。
 
@@ -897,6 +893,10 @@ Tool実行後にLLMへ返されるToolResultは、対応するTool Calling要求
 | `tool_results` | Tool実行後に得られた結果 |
 | `tool_errors` | Tool実行時のエラーのうち、LLMへ返された情報 |
 | `intermediate_evaluation` | R02に対する中間評価。未評価の場合NULL |
+
+ただし、intermediate_evaluationは未評価状態をNULLで表現するため、
+配列型であってもNULLを許容する例外とする。
+評価済みの場合は1件以上の評価オブジェクトを持つ配列とする。
 
 #### request_messages
 
@@ -1031,6 +1031,10 @@ R03の`tasks`は、OCAが解釈・分解したタスクおよび実行順序を�
 | `created_at` | 作成日時 |
 | `intermediate_evaluation` | R03に対する中間評価。未評価の場合NULL |
 
+ただし、intermediate_evaluationは未評価状態をNULLで表現するため、
+配列型であってもNULLを許容する例外とする。
+評価済みの場合は1件以上の評価オブジェクトを持つ配列とする。
+
 #### Interpretationの保存単位
 
 Interpretationは1つのSessionに複数存在することを許容する。
@@ -1111,7 +1115,7 @@ OCA、LLM、DataCollector、Validator、Dataset Builderは評価主体として�
 
 成果物、テスト結果、要求・要件の達成状況を踏まえて、最終的にユーザーの要求・目的を満たしたかどうかを判定する。
 
-Sessionの処理状態と評価結果は独立している。NormalCompletedであっても、要求を満たさなければFailとなる。
+Sessionの処理状態と評価結果は独立している。Completedであっても、要求を満たさなければFailとなる。
 
 #### R04の生成条件
 
@@ -1418,7 +1422,7 @@ Git Baseline Commit SHAは、Learning ModeがNone以外であり、Clean確認�
 
 #### 終了時の復元
 
-NormalCompleted以外の終了状態では、Learning ModeがNone以外であり、Baseline Commit SHAが確定している場合に限り、記録されたBaseline Commitへ復元する。
+Completed以外の終了状態では、Learning ModeがNone以外であり、Baseline Commit SHAが確定している場合に限り、記録されたBaseline Commitへ復元する。
 
 Baseline Commit SHAが未確定の場合は復元処理を実行してはならない。
 
@@ -1480,9 +1484,7 @@ Document VersionとLogical Schema Versionは同じ番号になるとは限らな
 
 Physical Schema Versionは保存形式・型・制約を確定する工程で管理する。本仕様の段階では未確定であり、`TBD`とする。
 
-R00には、当該SessionのRaw Dataが準拠するLogical Schema VersionおよびPhysical Schema Versionを記録する。
-
-R00〜R04の各レコードが共通項目としてLogical Schema VersionおよびPhysical Schema Versionを保持する。
+R00〜R04の各レコードには、当該レコードが準拠するLogical Schema VersionおよびPhysical Schema Versionを保持する。
 
 ## 9. 実装に向けた詳細化事項
 
@@ -1511,7 +1513,7 @@ D01〜D12の基本設計は合意済みである。
 | 1.1 | Superseded | Interpretationの責務、Tool Sequence、Sessionの単位と関連付け、失敗データの扱い、Schema Versionの意味を明確化 |
 | 1.2 | Superseded | Sessionを依頼から最終応答までの処理ライフサイクル全体として再定義。追加情報の要求・回答を同一Session内で扱う構造に変更 |
 | 1.3 | Superseded | Session成立条件を要件・目的が確定したプロンプトの成立時点に変更。Session成立前の対話を独立したRaw Dataとして保存する構造を追加。Tool実行基盤上の失敗試行を記録対象から除外 |
-| 1.4 | Superseded | Session IDを依頼受付時点で発行し、すべてのRレコードで共通利用する構造に変更。R00をSession Contextとして再定義し、共通メタデータを集約。R00とR01の親子関係およびpre_session_idを廃止。Session状態をNormalCompleted / AbnormalEnded / Interruptedに整理。Session状態と成果物の要求達成度を独立した評価軸として定義。Toolの実行成否を学習対象から除外し、Tool Callと評価レコードの責務を整理 |
+| 1.4 | Superseded | Session IDを依頼受付時点で発行し、すべてのRレコードで共通利用する構造に変更。R00をSession Contextとして再定義し、共通メタデータを集約。R00とR01の親子関係およびpre_session_idを廃止。Session状態をCompleted / AbnormalEnded / Interruptedに整理。Session状態と成果物の要求達成度を独立した評価軸として定義。Toolの実行成否を学習対象から除外し、Tool Callと評価レコードの責務を整理 |
 | 1.5 | Superseded | LLMおよびRuntime環境情報の統合、Session中のRaw Data更新と終了後の確定、R02・R04共通Sequence、レコード固有IDと複数レコード対応、Tool Resultの削除、最終評価の二値化、Learning Mode（None / ResultOnly / All）の追加、Git Baseline Commitおよび異常終了・中断時の復元方針を定義 |
 | 1.5.1 | Superseded | LLM通信ログ全体の保存を廃止し、Session成立後にLLMが生成した全応答内容をR02 Model Responseとして保存する構造に変更。入力プロンプトと共通メタデータをR00へ集約。R03 InterpretationおよびR04 Tool Callを維持し、R02〜R04の時系列リンクと応答参照を定義。中間評価をR01〜R04の各該当レコードにNULL許容で保持し、R05をSession最終評価専用として整理。Learning Mode、Session成立後のTool選択、異常終了・中断時のBaseline復元、Schema Version管理および設計工程一覧を整合化 |
 | 1.6 | Superseded | Raw Dataの確定を二段階に変更し、Session終了時にR00〜R03を確定、最終評価後にR04を追加して全体を確定する構造に変更。中間評価を1レコードにつき最大1回とし、既存レコードの上書きを禁止。R01のSession実行中statusをNULLと定義。Session開始前のGit Working Tree Clean確認を明記。R02の応答フィールドをOllama APIのcontent / tool_calls / thinkingに合わせて再定義。旧R04 Tool CallをR03 Interpretationに統合し、旧R05 EvaluationをR04へ繰り上げ。TaskおよびToolの実行順序は確定したシーケンスに従うことを明記。NoneではLearning Dataを収集せず、復元はユーザーが手動で行う方針を反映 |
