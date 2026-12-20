@@ -21,7 +21,7 @@ def send_chat_request(messages, tools):
         "tools": tools,
         "stream": False,
         "options": {
-            "num_ctx": 8192
+            "num_ctx": 16384
         }
     }
 
