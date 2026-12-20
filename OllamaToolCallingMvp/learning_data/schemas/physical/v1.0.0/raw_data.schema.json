@@ -4,188 +4,61 @@
   "description": "JSON Schema for OCA Learning Data Beta Raw Data (R00-R04 records)",
   "type": "object",
   "oneOf": [
-    {
-      "$ref": "#/$defs/record_r00"
-    },
-    {
-      "$ref": "#/$defs/record_r01"
-    },
-    {
-      "$ref": "#/$defs/record_r02"
-    },
-    {
-      "$ref": "#/$defs/record_r03"
-    },
-    {
-      "$ref": "#/$defs/record_r04"
-    }
+    { "$ref": "#/$defs/record_r00" },
+    { "$ref": "#/$defs/record_r01" },
+    { "$ref": "#/$defs/record_r02" },
+    { "$ref": "#/$defs/record_r03" },
+    { "$ref": "#/$defs/record_r04" }
   ],
   "$defs": {
-  "uuid_v7_pattern": {
-    "type": "string",
-    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-  },
+    "uuid_v7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
     "common_items": {
+      "type": "object",
       "properties": {
-  "common_items": {
-    "properties": {
-      "record_id": {
-        "type": "string",
-        "description": "Record identifier with type prefix and UUIDv7",
-        "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-      },
-      "session_id": {
-      "description": "Session context information for the learning session",
-      "allOf": [
-        { "$ref": "#/$defs/common_items" }
-      ],
-      "properties": {
-        "created_at": {
+        "record_id": {
           "type": "string",
-          "format": "date-time"
+          "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
         },
-        "learning_mode": {
+        "session_id": {
+          "$ref": "#/$defs/uuid_v7"
+        },
+        "correction_of_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "logical_schema_version": {
           "type": "string",
-          "enum": ["ResultOnly", "All"]
+          "const": "1.8"
         },
-        "initial_request": {
+        "physical_schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "oca_version": {
           "type": "string"
         },
-        "pre_session_interactions": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
+        "collector_version": {
+          "type": "string"
         },
-        "confirmed_prompt": {
-          "type": ["string", "null"]
+        "environment": {
+          "type": "object"
         }
       },
       "required": [
-        "created_at",
-        "learning_mode",
-        "initial_request",
-        "pre_session_interactions",
-        "confirmed_prompt"
-      ],
-      "additionalProperties": false
-    },
-    "record_r01": {
-      "title": "R01: Session",
-      "description": "Session status and timing information",
-      "allOf": [
-        { "$ref": "#/$defs/common_items" }
-      ],
-      "properties": {
-        "status": {
-          "type": "string",
-          "enum": ["Completed", "AbnormalEnded", "Interrupted"]
-        },
-        "started_at": {
-          "type": ["string", "null"],
-          "format": "date-time"
-        },
-        "completed_at": {
-          "type": ["string", "null"],
-          "format": "date-time"
-        },
-        "interruption_reason": {
-          "type": ["string", "null"]
-        },
-        "baseline_commit_sha": {
-          "type": ["string", "null"]
-        },
-        "final_commit_sha": {
-          "type": ["string", "null"]
-        }
-      },
-      "required": [
-        "status",
-        "started_at",
-        "completed_at",
-        "interruption_reason",
-        "baseline_commit_sha",
-        "final_commit_sha"
-      ],
-      "additionalProperties": false
-    },
-    "record_r02": {
-      "title": "R02: Model Interaction",
-      "description": "Model interaction data including requests, responses, and tools",
-      "allOf": [
-        { "$ref": "#/$defs/common_items" }
-      ],
-      "properties": {
-        "previous_record_id": {
-          "type": ["string", "null"],
-          "pattern": "^R\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-        },
-        "created_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "request_messages": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "tool_definitions": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "response": {
-          "type": "object",
-          "description": "Model response (content, tool_calls, thinking may or may not be present)",
-          "properties": {
-            "content": {
-              "type": ["string", "null"]
-            },
-            "tool_calls": {
-              "type": ["array", "null"],
-              "items": {
-                "type": "object"
-              }
-            },
-            "thinking": {
-              "type": ["string", "null"]
-            }
-          },
-          "additionalProperties": true
-        },
-        "tool_results": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "tool_errors": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "intermediate_evaluation": {
-          "type": ["null"],
-          "description": "Will be defined separately in $defs/evaluation_object_r02"
-        }
-      },
-      "required": [
-        "previous_record_id",
-        "created_at",
-        "request_messages",
-        "tool_definitions",
-        "response",
-        "tool_results",
-        "tool_errors"
-      ],
-      "additionalProperties": false
+        "record_id",
+        "session_id",
+        "correction_of_record_id",
+        "logical_schema_version",
+        "physical_schema_version",
+        "oca_version",
+        "collector_version",
+        "environment"
+      ]
     },
     "intermediate_evaluation_object_r02": {
-      "title": "Intermediate Evaluation for R02",
-      "description": "Evaluation object for R02 model interaction",
       "type": "object",
       "properties": {
         "evaluator": {
@@ -233,6 +106,14 @@
               "maximum": 5
             }
           },
+          "required": [
+            "correctness",
+            "completeness",
+            "instruction_compliance",
+            "consistency",
+            "tool_selection",
+            "tool_execution"
+          ],
           "additionalProperties": false
         },
         "comments": {
@@ -248,75 +129,7 @@
       ],
       "additionalProperties": false
     },
-    "record_r03": {
-      "title": "R03: Interpretation",
-      "description": "Interpretation data with requirements and constraints",
-      "allOf": [
-        { "$ref": "#/$defs/common_items" }
-      ],
-      "properties": {
-        "previous_record_id": {
-          "type": ["string", "null"],
-          "pattern": "^R\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-        },
-        "source_response_record_id": {
-          "type": ["string", "null"],
-          "pattern": "^R\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-        },
-        "created_at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "requirements": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "constraints": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "tasks": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "assumptions": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "ambiguities": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "intermediate_evaluation": {
-          "type": ["null"],
-          "description": "Will be defined separately in $defs/evaluation_object_r03"
-        }
-      },
-      "required": [
-        "previous_record_id",
-        "source_response_record_id",
-        "created_at",
-        "requirements",
-        "constraints",
-        "tasks",
-        "assumptions",
-        "ambiguities"
-      ],
-      "additionalProperties": false
-    },
     "intermediate_evaluation_object_r03": {
-      "title": "Intermediate Evaluation for R03",
-      "description": "Evaluation object for R03 interpretation",
       "type": "object",
       "properties": {
         "evaluator": {
@@ -354,6 +167,12 @@
               "maximum": 5
             }
           },
+          "required": [
+            "correctness",
+            "completeness",
+            "instruction_compliance",
+            "consistency"
+          ],
           "additionalProperties": false
         },
         "comments": {
@@ -369,13 +188,256 @@
       ],
       "additionalProperties": false
     },
-    "record_r04": {
-      "title": "R04: Evaluation",
-      "description": "Final evaluation result for the learning session",
+    "record_r00": {
+      "title": "R00: Session Context",
+      "type": "object",
       "allOf": [
         { "$ref": "#/$defs/common_items" }
       ],
       "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R00_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "learning_mode": {
+          "type": "string",
+          "enum": ["ResultOnly", "All"]
+        },
+        "initial_request": {
+          "type": "string"
+        },
+        "pre_session_interactions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "confirmed_prompt": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "created_at",
+        "learning_mode",
+        "initial_request",
+        "pre_session_interactions",
+        "confirmed_prompt"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r01": {
+      "title": "R01: Session",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R01_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "AbnormalEnded", "Interrupted"]
+        },
+        "started_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "interruption_reason": {
+          "type": ["string", "null"]
+        },
+        "baseline_commit_sha": {
+          "type": ["string", "null"]
+        },
+        "final_commit_sha": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "status",
+        "started_at",
+        "completed_at",
+        "interruption_reason",
+        "baseline_commit_sha",
+        "final_commit_sha"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r02": {
+      "title": "R02: Model Interaction",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "previous_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "request_messages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tool_definitions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": ["string", "null"]
+            },
+            "tool_calls": {
+              "type": ["array", "null"],
+              "items": {
+                "type": "object"
+              }
+            },
+            "thinking": {
+              "type": ["string", "null"]
+            }
+          },
+          "additionalProperties": true
+        },
+        "tool_results": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tool_errors": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "intermediate_evaluation": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/intermediate_evaluation_object_r02"
+          }
+        }
+      },
+      "required": [
+        "previous_record_id",
+        "created_at",
+        "request_messages",
+        "tool_definitions",
+        "response",
+        "tool_results",
+        "tool_errors",
+        "intermediate_evaluation"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r03": {
+      "title": "R03: Interpretation",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R03_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "previous_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "source_response_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "ambiguities": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "intermediate_evaluation": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/intermediate_evaluation_object_r03"
+          }
+        }
+      },
+      "required": [
+        "previous_record_id",
+        "source_response_record_id",
+        "created_at",
+        "requirements",
+        "constraints",
+        "tasks",
+        "assumptions",
+        "ambiguities",
+        "intermediate_evaluation"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r04": {
+      "title": "R04: Evaluation",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R04_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
         "result": {
           "type": "string",
           "enum": ["Pass", "Fail"]
@@ -402,7 +464,7 @@
         "comments",
         "evaluator"
       ],
-      "additionalProperties": false
+      "unevaluatedProperties": false
     }
   }
 }
