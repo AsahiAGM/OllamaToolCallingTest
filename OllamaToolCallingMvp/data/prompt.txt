@@ -1,34 +1,283 @@
-既存のスコア計算と表示処理を、以下の仕様に変更してください。
+# 依頼：Raw Data JSON Schemaの初期実装
 
-## 変更仕様
+## 1. 目的
 
-1. スコア計算結果の上限を100にしてください。
-2. 表示ラベルを次の3段階に変更してください。
-   - 90以上: Excellent
-   - 70以上90未満: Good
-   - 70未満: Needs improvement
-3. 既存の関数名、引数、呼び出し構造を維持してください。
-4. 既存の表示形式を維持してください。
-5. 必要なファイルだけを変更してください。
-6. 不要な関数、ファイル、ライブラリを追加しないでください。
+OCA Learning Data Betaの物理Schemaを定義するJSON Schemaファイルを実装してください。
 
-## 作業手順
+対象は、R00〜R04の5種類のRaw Dataレコードです。
+
+JSON Schema Draft 2020-12に準拠し、既存の設計文書に定義された項目、型、必須条件、NULL許容、値制約を正確に反映してください。
+
+## 2. 参照する設計文書
+
+以下の2ファイルを必ず読み取ってください。
+
+- `Dataset.md`
+- `OCA-Learning-Data-Schema.md`
+
+特に以下を確認してください。
+
+- `Dataset.md`：D01〜D06、D08の定義
+- `OCA-Learning-Data-Schema.md`：第4章のR00〜R04、第5章の関連付け、第9章の実装詳細化事項
+
+2つの文書に矛盾がある場合は、独自判断で一方を採用せず、矛盾箇所を報告してください。
+
+設計文書を読み取れない場合も、推測で実装を進めないでください。
+
+## 3. 実装対象
+
+以下の既存ファイルのみを編集してください。
+
+`OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
+
+このファイルは現在空のプレースホルダーです。
+
+既存ファイルを新規作成しようとせず、現在の内容を確認してから適切な編集Toolを使用してください。
+
+## 4. Schemaの基本構造
+
+以下の構造を必ず採用してください。
+
+1. JSON Schema Draft 2020-12を指定する。
+2. `$defs`を使用する。
+3. 共通項目を共通定義として分離する。
+4. R00、R01、R02、R03、R04をそれぞれ独立した定義として作成する。
+5. 最上位の`oneOf`によって、5種類のいずれかに適合することを要求する。
+6. `record_id`のPrefixによってレコード種別を識別できるようにする。
+7. 固定されたレコード構造では`additionalProperties`を明示的に制限する。
+8. モデル固有の応答情報など、内部構造が未確定のデータについては、未知の情報を不当に排除しない構造とする。
+
+## 5. 共通項目
+
+R00〜R04のすべてに以下の項目を定義してください。
+
+| 項目 | 型・制約 |
+|---|---|
+| `record_id` | string。レコード種別PrefixとUUIDv7 |
+| `session_id` | string。UUIDv7 |
+| `correction_of_record_id` | nullまたはRecord ID |
+| `logical_schema_version` | string |
+| `physical_schema_version` | string |
+| `oca_version` | string |
+| `collector_version` | string |
+| `environment` | object |
+
+全項目を必須としてください。
+
+`correction_of_record_id`は通常レコードではnull、修正版レコードでは参照先Record IDを保持します。
+
+UUIDv7については、可能な範囲で正規のUUIDv7形式をPatternによって制約してください。
+
+レコードIDのPrefixは以下のとおりです。
+
+- R00_
+- R01_
+- R02_
+- R03_
+- R04_
+
+Logical Schema Versionは`1.8`、Physical Schema Versionは`1.0.0`を使用してください。
+
+`oca_version`および`collector_version`は空文字列を許容しないstringとしてください。
+
+`environment`の内部項目は、設計文書で明示された型以上の制約を独自に追加しないでください。
+
+## 6. R00：Session Context
+
+以下の項目を定義してください。
+
+| 項目 | 型・制約 |
+|---|---|
+| `created_at` | string、ISO 8601 date-time |
+| `learning_mode` | `ResultOnly`または`All` |
+| `initial_request` | string |
+| `pre_session_interactions` | objectの配列 |
+| `confirmed_prompt` | stringまたはnull |
+
+すべて必須としてください。
+
+`confirmed_prompt`のみnullを許容します。
+
+## 7. R01：Session
+
+以下の項目を定義してください。
+
+| 項目 | 型・制約 |
+|---|---|
+| `status` | `Completed`、`AbnormalEnded`、`Interrupted` |
+| `started_at` | date-timeまたはnull |
+| `completed_at` | date-timeまたはnull |
+| `interruption_reason` | stringまたはnull |
+| `baseline_commit_sha` | stringまたはnull |
+| `final_commit_sha` | stringまたはnull |
+
+すべて必須としてください。
+
+確定保存されるR01の`status`はnullを許容しません。
+
+## 8. R02：Model Interaction
+
+以下の項目を定義してください。
+
+| 項目 | 型・制約 |
+|---|---|
+| `previous_record_id` | nullまたはR02/R03 Record ID |
+| `created_at` | string、ISO 8601 date-time |
+| `request_messages` | objectの配列 |
+| `tool_definitions` | objectの配列 |
+| `response` | object |
+| `tool_results` | objectの配列 |
+| `tool_errors` | objectの配列 |
+| `intermediate_evaluation` | nullまたは1件以上の評価オブジェクトの配列 |
+
+すべて必須としてください。
+
+`previous_record_id`と`intermediate_evaluation`のみnullを許容します。
+
+`response`には以下の情報が含まれます。
+
+- `content`
+- `tool_calls`
+- `thinking`
+
+ただし、モデルごとに応答フィールドの差異があるため、モデル固有の追加情報を不当に排除しないでください。
+
+Toolを使用しなかった場合の`tool_results`と`tool_errors`は空配列を許容してください。
+
+## 9. R03：Interpretation
+
+以下の項目を定義してください。
+
+| 項目 | 型・制約 |
+|---|---|
+| `previous_record_id` | nullまたはR02/R03 Record ID |
+| `source_response_record_id` | nullまたはR02 Record ID |
+| `requirements` | objectの配列 |
+| `constraints` | objectの配列 |
+| `tasks` | objectの配列 |
+| `assumptions` | objectの配列 |
+| `ambiguities` | objectの配列 |
+| `created_at` | string、ISO 8601 date-time |
+| `intermediate_evaluation` | nullまたは1件以上の評価オブジェクトの配列 |
+
+すべて必須としてください。
+
+`previous_record_id`、`source_response_record_id`、`intermediate_evaluation`のみnullを許容します。
+
+## 10. R04：Evaluation
+
+以下の項目を定義してください。
+
+| 項目 | 型・制約 |
+|---|---|
+| `result` | `Pass`または`Fail` |
+| `evaluation_criteria_version` | 空文字列を許容しないstring |
+| `evaluated_at` | string、ISO 8601 date-time |
+| `comments` | stringまたはnull |
+| `evaluator` | `User`または`Administrator` |
+
+すべて必須としてください。
+
+## 11. 中間評価オブジェクト
+
+R02およびR03の`intermediate_evaluation`で共通利用できる評価オブジェクトを定義してください。
+
+以下の項目を必須としてください。
+
+- `evaluator`
+- `evaluated_at`
+- `evaluation_criteria_version`
+- `scores`
+- `comments`
+
+制約：
+
+- `evaluator`は`User`または`Administrator`
+- `evaluated_at`はISO 8601 date-time
+- `evaluation_criteria_version`は空文字列を許容しないstring
+- `scores`はobject
+- `comments`はstringまたはnull
+
+R02の評価項目：
+
+- `correctness`
+- `completeness`
+- `instruction_compliance`
+- `consistency`
+- `tool_selection`
+- `tool_execution`
+
+R03の評価項目：
+
+- `correctness`
+- `completeness`
+- `instruction_compliance`
+- `consistency`
+
+各評価項目のスコアは0〜5の整数またはnullとしてください。
+
+未評価の項目はnullで表現します。
+
+評価対象となる項目の値やコメント構造について、設計文書で確定していない制約を独自に追加してはいけません。R02とR03で評価項目が異なることは反映してください。
+
+## 12. 追加の制約
+
+以下を反映してください。
+
+1. 全レコードの全トップレベル項目を必須とする。
+2. nullを許容する項目と、nullを許容しない項目を明確に区別する。
+3. 配列はnullを許容せず、要素がない場合は空配列とする。
+4. `intermediate_evaluation`はnullまたは1件以上の評価オブジェクトとする。
+5. R02/R03の`previous_record_id`はR02またはR03のID形式に限定する。
+6. R03の`source_response_record_id`はR02のID形式に限定する。
+7. `correction_of_record_id`はR00〜R04のID形式を許容する。
+8. R00〜R04のレコード定義を混同しない。
+9. JSON Schemaだけで検証できない参照先の存在、Session一致、IDの全Dataset横断一意性、修正履歴の循環・分岐などは、Python側Validatorの責務である。JSON Schemaに実現不可能な検証を無理に実装しない。
+
+## 13. 作業手順
 
 以下の順序で作業してください。
 
-1. `main.py`、`score.py`、`formatter.py` を読み取ってください。
-2. 各ファイルの役割と、関数間の呼び出し関係を確認してください。
-3. 変更仕様を満たすために必要な編集箇所を決定してください。
-4. 必要なファイルだけを編集してください。
-5. 編集したファイルを再読込し、変更内容を確認してください。
-6. 最後に変更したファイル、変更内容、確認できていない事項を報告してください。
+1. `Dataset.md`を読み取る。
+2. `OCA-Learning-Data-Schema.md`を読み取る。
+3. 既存の`raw_data.schema.json`を読み取る。
+4. 各レコードの項目、型、必須条件、null許容、Enum、ID形式を整理する。
+5. 設計文書間に矛盾がないことを確認する。
+6. 未定義の内部構造について、勝手な仕様を追加していないことを確認する。
+7. `raw_data.schema.json`だけを編集する。
+8. 編集後のファイルを再読込する。
+9. JSONとして構文が正しいこと、およびDraft 2020-12のSchema構造として成立することを確認する。
 
-## 禁止事項
+設計文書を読み取れない場合、または実装方針を決めるために追加の仕様判断が必要な場合は、編集を中断して具体的な問題点を報告してください。
 
-- ファイルの存在や内容を推測しないでください。
-- `git_diff` をファイル構造の調査目的で使用しないでください。
+## 14. 禁止事項
+
+- 設計文書にない項目を追加しないでください。
+- 既存項目の名前を変更しないでください。
+- 必須項目を省略しないでください。
+- null許容条件を独自に変更しないでください。
+- UUIDv7以外のID形式を採用しないでください。
+- Pythonファイルを変更しないでください。
+- テストファイルを変更しないでください。
+- 新しいファイルやディレクトリを作成しないでください。
 - Git操作を行わないでください。
-- テストを実行しないでください。
+- テストスイートを実行しないでください。
 - 依頼にないファイルを変更しないでください。
 
-実装内容の確認まで行い、テスト実行は行わないでください。
+## 15. 完了条件・報告形式
+
+以下を報告してください。
+
+1. 編集したファイルのパス
+2. 実装したR00〜R04の定義
+3. 共通項目の定義内容
+4. 必須・NULL制約の実装結果
+5. UUIDv7およびRecord ID Prefixの制約
+6. JSON Schema Draft 2020-12への適合確認結果
+7. 設計文書に記載がなく、今回詳細化できなかった内部構造
+8. 実施していない検証
+9. 残存する問題点
+
+実際に再読込して確認した内容と、推測・未確認事項を明確に区別してください。
+
+実装完了を自己判断で宣言するのではなく、確認できた事実を報告してください。
