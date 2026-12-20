@@ -50,7 +50,7 @@ R00〜R04のすべてに、以下の共通項目を保持する。
 |---|---|
 | `record_id` | レコード固有ID |
 | `session_id` | 所属SessionのID |
-| `correction_of_record_id` | *** |
+| `correction_of_record_id` | 修正版レコードが直接修正する対象のRecord ID。通常レコードではNULL |
 | `logical_schema_version` | Logical Schema Version |
 | `physical_schema_version` | Physical Schema Version |
 | `oca_version` | OCA Version |
@@ -1074,7 +1074,8 @@ Session全体が不採用でも、個別のR02/R03に学習価値があれば採
 
 Dataset Builderは、Session単位の判定及び通常のR02/R03処理順序チェーンの走査を行う前に、対象Session内の修正版レコード群を調査し、`correction_of_record_id`による修正関係を解決する。
 
-修正履歴ごとに修正関係をたどり、Latestの修正版を特定する。Latestの特定には修正関係を使用し、`record_created_at`やJSONL上の追記位置を根拠にしてはならない。
+Latestの特定には修正関係を使用し、
+レコードの生成日時やJSONL上の追記位置を根拠にしてはならない。
 
 R00,R01,R04に修正版がある場合、それぞれのLatest版を、そのSessionで有効なR00,.R01,R04として扱う。
 
