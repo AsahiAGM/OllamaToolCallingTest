@@ -43,8 +43,9 @@ Sessionの失敗や中断を、自動的に学習用負例として扱っては�
 - R00はSession受付時にメモリ上で初期化し、Session成立前の対話やConfirmed Prompt等の情報を更新する。
 - R00はSession終了時に確定し、Raw Dataとして一度だけ保存する。
 - R01はSession開始時に情報を初期化し、Session終了時に最終状態を確定して保存する。
-- R02はModel Interactionごとに生成し、確定した段階で保存する。
-- R03はInterpretationごとに生成し、確定した段階で保存する。
+- R02はLLM応答を受信した時点で初期版を保存する。Tool Calling要求が含まれる場合は、Tool結果が確定した時点で修正版R02を保存する
+- R03はInterpretationが生成された時点で初期版を保存する。
+- 保存済みR02/R03への中間追加評価は、修正版レコードの作成によって行う。
 - R04はSession全体に対する最終評価が実施された場合のみ生成する。
 - R04が存在しない場合も、R00〜R03によってRaw Dataを確定できる。
 - Raw Dataは原則として確定後に変更しない。
@@ -88,7 +89,7 @@ OCA自身、LLM、DataCollector、Validator、Dataset Builderは評価主体と�
 
 - 1つのSessionに対する最終評価は最大1つとする。
 - 評価対象はSession全体の処理によって生成された成果物一式である。
-- 最終評価はR04に保存する。
+- 最終評価はR04に保存する。訂正する場合は修正版R04を作成できる。
 - 評価主体はUserまたはAdministratorとする。
 - 評価未実施の場合はR04を生成しない。
 
@@ -101,6 +102,9 @@ OCA自身、LLM、DataCollector、Validator、Dataset Builderは評価主体と�
 - 各評価オブジェクトは評価主体、評価日時、評価基準Version、スコア、コメントを保持する。
 - 評価主体はUserまたはAdministratorとする。
 - 評価済みレコードの既存評価を上書きしてはならない。
+- 保存済みR02/R03へ評価を追加する場合は、既存レコードを変更するのではなく、評価オブジェクトを追加した修正版R02/R03を作成する。
+- 初期保存前に取得した評価は、初期版レコードの`intermediate_evaluation`に含めることができる。
+- 初期保存後に取得した評価は、必ず修正版として記録する。
 
 中間評価とSession全体の最終評価は別の概念である。
 
@@ -299,7 +303,7 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
              [LLMを呼び出す]
                     |
                     v
-      [LLMとの相互作用をR02に記録]
+       　　　[初期版R02を保存]
                     |
                     v
        [Learning ModeがAllか]
@@ -309,12 +313,12 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
          Yes                       No
           |                         |
           v                         |
-[User / AdministratorがR02を評価]    |
+[R02中間評価を取得]                  |
           |                         |
           +---------+---------------+
                     |
                     v
-       [OCAの解釈をR03に記録]
+              [初期版R03を保存]
                     |
                     v
        [Learning ModeがAllか]
@@ -324,7 +328,7 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
          Yes                        No
           |                         |
           v                         |
-[User / AdministratorがR03を評価]    |
+[R03中間評価を取得]                   |
           |                         |
           +---------+---------------+
                     |
@@ -333,7 +337,7 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
                [Toolを実行]
                     |
                     v
-       [ToolResult等をR02に記録]
+       [Tool結果を含む修正版R02を保存]
                     |
                     v
        [次の処理が必要か判定]
@@ -402,6 +406,8 @@ LLMへの入力に含まれないRuntime内部情報や、実行環境上の管�
                                 v
                        [Raw Data全体を確定]
 ```
+
+R02/R03の初期保存後に中間評価が追加された場合は、既存レコードを変更せず、評価を追加した修正版を作成する。Tool Calling要求を含むR02については、Tool結果が確定した時点で修正版を作成する。
 
 #### Session IDの発行とClean確認
 
@@ -667,9 +673,14 @@ R03のTasksとR02のtool_callsの相互整合性は、個々の中間評価で�
 
 #### レコードの生成数
 
-- R00およびR01はSessionごとに1レコードとする。
-- R02およびR03は複数レコードを許容する。
-- R04はSessionごとに最大1レコードとする。
+通常レコードの生成数は、以下のとおりとする
+
+- R00およびR01は、Sessionごとに通常レコードを１件とする
+- R02およびR03は、複数レコードを許容する
+- R04は、Sessionごとに通常レコードを最大１件とする
+
+R00~R04のすべてについて、修正版レコードの作成を許容する。修正版レコードは通常レコードとは別枠で追加でき、上記の通常レコード生成数には含めない。
+ただし、修正元レコード１件に対して直接の修正版を作成できるのは最大１件とし、修正履歴は分岐しない線形構造とする。
 
 R00はSession成立前の対話履歴と共通メタデータを管理する。R01〜R04は同じSession IDを共有するレコードである。
 
@@ -1084,7 +1095,7 @@ R03に対する中間評価を配列として保持する。
 
 複数の評価主体による評価を同一R03内に保持できる。
 
-未評価の場合はNULLとする。
+未評価の場合はNULLとする。評価済みの場合は、１件以上の評価オブジェクトを持つ配列とする。空配列[]は使用しない。
 
 OCA自身による評価は行わず、OCAを評価主体として保存してはならない。
 
@@ -1144,6 +1155,9 @@ Sessionの処理状態と評価結果は独立している。Completedであっ�
 - R04は最終評価専用であり、中間評価を保存しない。
 - R04はSession終了後、ユーザーが最終成果物評価を実施した場合に追加する。
 - 最終評価が実施されない場合は、生成済みのR00〜R03のみでRaw Data全体を確定する。
+- 最終評価の訂正が必要な場合は、既存R04を変更せず、修正版R04を作成する
+- 修正版R04は通常R04の生成数には含めない
+- Dataset BuilderおよびValidatorは、修正履歴をたどってLatestのR04を有効な最終評価として扱う
 
 最終評価の有無にかかわらず、Session終了後のRaw Data確定処理は完了できるものとする。
 
@@ -1192,18 +1206,20 @@ R00、R01、R02、R03、R04は`session_id`によって同一Sessionに所属す�
 
 R02、R03は`previous_record_id`によってSession内の時系列を構成する。R03は必要に応じて`source_response_record_id`によって根拠となったR02を参照する。
 
-R04はSession全体に対する最終評価であり、`session_id`以外の関連IDを持たない。
+通常のR04はSession全体に対する最終評価であり、`session_id`によって評価対象Sessionを参照する。修正版R04は、これに加えて`correction_of_record_id`によって直接の修正元R04を参照する。
 
 ### 5.2 関連付けの一覧
 
 | レコード | 関連付けに使用するID | 関係 |
 |---|---|---|
-| R00 | `session_id` | Sessionの共通管理情報 |
-| R01 | `session_id` | Sessionの状態管理 |
-| R02 | `session_id`, `previous_record_id` | 所属Session・通常処理順序 |
-| R03 | `session_id`, `previous_record_id`, `source_response_record_id` | 所属Session・通常処理順序・解釈根拠 |
-| R00〜R04 | `correction_of_record_id` | 修正元レコードとの修正関係 |
-| R04 | `session_id` | 評価対象Session |
+| R00 | `session_id` | Sessionの共通管理情報・修正関係 |
+| R01 | `session_id` | Sessionの状態管理・修正関係 |
+| R02 | `session_id`, `previous_record_id` | 所属Session・通常処理順序・修正関係 |
+| R03 | `session_id`, `previous_record_id`, `source_response_record_id` | 所属Session・通常処理順序・解釈根拠・修正関係 |
+| R00〜R04 | `correction_of_record_id` | 修正元レコードとの修正関係・修正関係 |
+| R04 | `session_id` | 評価対象Session・修正関係 |
+
+通常レコードでは`correction_of_record_id = null`、修正版では修正版元IDとする。
 
 #### 修正版レコードの関連付け
 
@@ -1408,7 +1424,7 @@ Raw Dataは原則として生成後変更不可とする。
 
 - R00はSession受付時にメモリ上で初期化し、Session終了時に確定・保存する。
 - R01はSession開始時にメモリ上で初期化し、Session終了時に確定・保存する。
-- R02/R03は確定した段階で保存する。
+- R02はLLM応答受信時に初期版を保存し、Tool結果確定時に修正版を保存する。R03はInterpretation生成時に初期版を保存する。保存後の中間評価追加は修正版作成によって行う。
 - R04は最終評価が実施された場合のみ追加する。
 - R04が存在しない場合もRaw Data全体を確定できる。
 
