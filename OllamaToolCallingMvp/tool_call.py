@@ -1,5 +1,6 @@
 
 import json
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from tools.registry import get_tool_definitions
@@ -31,10 +32,17 @@ def send_chat_request(messages, tools):
         method="POST"
     )
 
-    with urlopen(request, timeout=300) as response:
-        response_data = json.loads(
-            response.read().decode("utf-8")
-        )
+    try:
+        with urlopen(request, timeout=300) as response:
+            response_data = json.loads(
+                response.read().decode("utf-8")
+            )
+
+    except HTTPError as error:
+        print("\n=== Ollama HTTP Error ===")
+        print(f"Status Code: {error.code}")
+        print(error.read().decode("utf-8", errors="replace"))
+        raise
 
     print("\n=== Raw Ollama Response ===")
     print(json.dumps(response_data, indent=2, ensure_ascii=False))
