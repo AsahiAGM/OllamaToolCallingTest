@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-2020-12#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Raw Data Schema",
   "description": "JSON Schema for OCA Learning Data Beta Raw Data (R00-R04 records)",
   "type": "object",
@@ -35,48 +35,6 @@
         "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
       },
       "session_id": {
-        "type": "string",
-        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-      },
-      "correction_of_record_id": {
-        "type": ["string", "null"],
-        "description": "Reference to corrected record, null for normal records",
-        "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-      },
-        "logical_schema_version": {
-          "type": "string",
-          "const": "1.8"
-        },
-        "physical_schema_version": {
-          "type": "string",
-          "const": "1.0.0"
-        },
-        "oca_version": {
-          "type": "string",
-          "description": "OCA version (cannot be empty)"
-        },
-        "collector_version": {
-          "type": "string",
-          "description": "Collector version (cannot be empty)"
-        },
-        "environment": {
-          "type": "object"
-        }
-      },
-      "required": [
-        "record_id",
-        "session_id",
-        "correction_of_record_id",
-        "logical_schema_version",
-        "physical_schema_version",
-        "oca_version",
-        "collector_version",
-        "environment"
-      ],
-      "additionalProperties": false
-    },
-    "record_r00": {
-      "title": "R00: Session Context",
       "description": "Session context information for the learning session",
       "allOf": [
         { "$ref": "#/$defs/common_items" }

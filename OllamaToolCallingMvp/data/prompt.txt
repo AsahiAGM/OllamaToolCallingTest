@@ -1,455 +1,665 @@
-# 依頼：Raw Data JSON Schemaの不整合修正
+# 作業依頼：Raw Data JSON Schemaの全面修正
 
-## 1. 目的
+## 1. 作業目的
 
-既存のRaw Data JSON Schemaについて、前回の実装レビューで発見された不整合を修正してください。
+既存のRaw Data JSON Schemaに存在する構造上の不整合を修正してください。
 
-対象ファイル：
+今回は設計の検討や改善案の提案は不要です。以下に記載した実装構造・プロパティ・制約に従い、指定ファイルを直接修正してください。
+
+**記載された内容を独自に解釈して変更したり、省略したりしないでください。**
+
+## 2. 変更対象
+
+以下のファイルのみを変更してください。
 
 `OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
 
-本作業では、既存の基本構造を維持しつつ、以下を修正します。
-
-- 共通項目とレコード固有項目のSchema合成
-- UUIDv7のPattern
-- Record IDのPrefixと区切り文字
-- R02/R03のintermediate_evaluation
-- 必須項目の整合性
-- 不要な値の許容範囲
-
-## 2. 仕様の前提
-
-今回の修正に必要な仕様は、本プロンプトに記載した内容を正としてください。
-
-設計文書の再調査は不要です。
-
-### 2.1 Schemaの基本構造
-
-- JSON Schema Draft 2020-12を使用する。
-- R00〜R04を単一のSchemaファイルで定義する。
-- `$defs`で共通定義と各レコード定義を管理する。
-- 最上位の`oneOf`でR00〜R04のいずれかに適合することを検証する。
-- `logical_schema_version`は`"1.8"`固定。
-- `physical_schema_version`は`"1.0.0"`固定。
-- Schemaファイルの保存場所およびVersionは変更しない。
-
-`$schema`にはDraft 2020-12の正規URIを使用する。
-
-### 2.2 UUIDv7
-
-UUIDv7は、標準的なUUID文字列表現を使用する。
-
-形式：
-
-`xxxxxxxx-xxxx-7xxx-[89ab]xxx-xxxxxxxxxxxx`
-
-以下の条件を満たすこと。
-
-- 8-4-4-4-12桁の16進数形式。
-- ハイフンによる区切り位置が正しいこと。
-- Versionフィールドが7であること。
-- VariantフィールドがRFC 4122互換の範囲であること（先頭が8、9、a、b）。
-- 16進数は小文字を使用する。
-
-UUIDv7のPatternは`$defs`に共通定義として置き、可能な範囲で再利用すること。
-
-### 2.3 Record ID
-
-Record IDは、レコード種別PrefixとUUIDv7を組み合わせる。
-
-正しい形式：
-
-- `R00_<UUIDv7>`
-- `R01_<UUIDv7>`
-- `R02_<UUIDv7>`
-- `R03_<UUIDv7>`
-- `R04_<UUIDv7>`
-
-PrefixとUUIDの区切り文字はアンダースコア（`_`）とする。
-
-各レコード定義では、それぞれ対応するPrefixだけを許容すること。
-
-例：
-
-- R00では`R00_`のみ許容。
-- R01では`R01_`のみ許容。
-- R02では`R02_`のみ許容。
-- R03では`R03_`のみ許容。
-- R04では`R04_`のみ許容。
-
-`session_id`はPrefixなしのUUIDv7とする。
-
-`correction_of_record_id`は、R00〜R04のいずれかのRecord IDを参照できる。
-
-`previous_record_id`は、R02またはR03のRecord IDのみを許容する。
-
-`source_response_record_id`は、R02のRecord IDのみを許容する。
-
-これらのPatternは、許容するPrefixを明示し、R05など未定義のレコード種別を許容しないこと。
-
-### 2.4 共通項目
-
-R00〜R04すべてに以下の共通項目を定義する。
-
-| 項目 | 型・制約 |
-|---|---|
-| record_id | Record ID |
-| session_id | UUIDv7 |
-| correction_of_record_id | Record IDまたはnull |
-| logical_schema_version | const `"1.8"` |
-| physical_schema_version | const `"1.0.0"` |
-| oca_version | string |
-| collector_version | string |
-| environment | object |
-
-すべて必須項目とする。
-
-`correction_of_record_id`は通常レコードではnull、修正版では修正元のRecord IDを保持する。
-
-共通項目の内部構造について、ここに記載していない制約を追加しないこと。
-
-## 3. 共通項目とレコード固有項目の合成修正
-
-現在のSchemaでは、`common_items`に`additionalProperties: false`が指定されている。
-
-この状態で各レコード定義が`allOf`によって共通定義を参照すると、レコード固有項目まで拒否される問題が発生する。
-
-この問題を修正すること。
-
-### 要求
-
-- 共通項目の定義は再利用できる構造を維持する。
-- 共通定義単独でレコード固有項目を拒否する構造にしない。
-- 各レコード定義で共通項目と固有項目を合成する。
-- 合成後の各レコードについて、未定義のトップレベル項目を拒否する。
-
-Draft 2020-12の`unevaluatedProperties: false`を使用する構成を優先して検討する。
-
-ただし、実際のSchema評価で共通項目と固有項目の両方が正しく認識されることを確認すること。
-
-単にキーワードを置き換えるだけでなく、`allOf`、`$ref`、`oneOf`を含めた構造全体が正しく機能するようにする。
-
-## 4. R00〜R04の項目定義
-
-現在の定義を維持し、以下の条件を再確認すること。
-
-### R00
-
-必須項目：
-
-- created_at
-- learning_mode
-- initial_request
-- pre_session_interactions
-- confirmed_prompt
-
-制約：
-
-- created_at：date-time
-- learning_mode：`ResultOnly`または`All`
-- initial_request：string
-- pre_session_interactions：objectの配列
-- confirmed_prompt：stringまたはnull
-
-### R01
-
-必須項目：
-
-- status
-- started_at
-- completed_at
-- interruption_reason
-- baseline_commit_sha
-- final_commit_sha
-
-制約：
-
-- status：`Completed`、`AbnormalEnded`、`Interrupted`
-- started_at：date-timeまたはnull
-- completed_at：date-timeまたはnull
-- interruption_reason：stringまたはnull
-- baseline_commit_sha：stringまたはnull
-- final_commit_sha：stringまたはnull
-
-Git SHAの形式について、今回新しい制約を追加しないこと。
-
-### R02
-
-必須項目：
-
-- previous_record_id
-- created_at
-- request_messages
-- tool_definitions
-- response
-- tool_results
-- tool_errors
-- intermediate_evaluation
-
-制約：
-
-- previous_record_id：R02/R03のRecord IDまたはnull
-- created_at：date-time
-- request_messages：objectの配列
-- tool_definitions：objectの配列
-- response：object
-- tool_results：objectの配列
-- tool_errors：objectの配列
-- intermediate_evaluation：nullまたは評価オブジェクトの配列
-
-Toolを使用しなかった場合、tool_resultsおよびtool_errorsは空配列を許容する。
-
-`response`について：
-
-- content
-- tool_calls
-- thinking
-
-これらを任意項目として保持できること。
-
-3項目のすべてが必須である必要はない。
-
-モデル固有の追加プロパティも拒否しないこと。
-
-### R03
-
-必須項目：
-
-- previous_record_id
-- source_response_record_id
-- created_at
-- requirements
-- constraints
-- tasks
-- assumptions
-- ambiguities
-- intermediate_evaluation
-
-制約：
-
-- previous_record_id：R02/R03のRecord IDまたはnull
-- source_response_record_id：R02のRecord IDまたはnull
-- created_at：date-time
-- requirements：objectの配列
-- constraints：objectの配列
-- tasks：objectの配列
-- assumptions：objectの配列
-- ambiguities：objectの配列
-- intermediate_evaluation：nullまたは評価オブジェクトの配列
-
-### R04
-
-必須項目：
-
-- result
-- evaluation_criteria_version
-- evaluated_at
-- comments
-- evaluator
-
-制約：
-
-- result：`Pass`または`Fail`
-- evaluation_criteria_version：string
-- evaluated_at：date-time
-- comments：stringまたはnull
-- evaluator：`User`または`Administrator`
-
-## 5. intermediate_evaluationの修正
-
-今回の重要な修正対象。
-
-現在のSchemaではR02/R03の`intermediate_evaluation`が実質的にnull専用になっており、評価オブジェクトの定義も参照されていない。
-
-以下の条件を実装すること。
-
-### 共通条件
-
-- R02/R03の両方で必須項目とする。
-- nullを許容する。
-- null以外の場合は配列とする。
-- 配列の要素数は1以上とする。
-- 配列の各要素は対応する評価オブジェクトの定義に適合すること。
-
-### R02
-
-`intermediate_evaluation_object_r02`を配列要素のSchemaとして参照する。
-
-評価オブジェクトの項目：
-
-- evaluator
-- evaluated_at
-- evaluation_criteria_version
-- scores
-- comments
-
-制約：
-
-- evaluator：`User`または`Administrator`
-- evaluated_at：date-time
-- evaluation_criteria_version：string
-- scores：object
-- comments：stringまたはnull
-
-R02のscoresに定義する評価項目：
-
-- correctness
-- completeness
-- instruction_compliance
-- consistency
-- tool_selection
-- tool_execution
-
-各スコアは整数0〜5またはnullとする。
-
-### R03
-
-`intermediate_evaluation_object_r03`を配列要素のSchemaとして参照する。
-
-評価オブジェクトの項目：
-
-- evaluator
-- evaluated_at
-- evaluation_criteria_version
-- scores
-- comments
-
-制約：
-
-- evaluator：`User`または`Administrator`
-- evaluated_at：date-time
-- evaluation_criteria_version：string
-- scores：object
-- comments：stringまたはnull
-
-R03のscoresに定義する評価項目：
-
-- correctness
-- completeness
-- instruction_compliance
-- consistency
-
-各スコアは整数0〜5またはnullとする。
-
-R02とR03ではscoresの評価項目を混同しないこと。
-
-評価オブジェクトの必須項目はすべて必須とする。
-
-評価項目の未評価はnullで表現する。
-
-現在の評価オブジェクト定義に存在する追加プロパティ制約は維持すること。ただし、上記仕様との矛盾がある場合は修正すること。
-
-## 6. 今回の実装で新しい制約を作らないこと
-
-設計文書では、物理的な詳細構造の一部が後続工程で確定するものとして扱われている。
-
-そのため、今回の修正では以下を勝手に追加しないこと。
-
-- environment内部のフィールド定義
-- request_messages内部の詳細構造
-- tool_definitions内部の詳細構造
-- tool_results内部の詳細構造
-- tool_errors内部の詳細構造
-- pre_session_interactions内部の詳細構造
-- requirements等の配列要素の詳細構造
-- responseのモデル固有プロパティに対する制限
-- Git SHAの独自Pattern
-
-また、以下の値制約は今回の仕様に記載していないため、新規追加しないこと。
-
-- oca_versionのminLength
-- collector_versionのminLength
-- evaluation_criteria_versionのminLength
-
-各項目は現状どおりstringとして扱う。
-
-## 7. JSON Schemaで検証する範囲とValidatorに委ねる範囲
-
-JSON Schemaでは、値の形式・型・必須条件・列挙値などを検証する。
-
-一方、以下はPython側のValidatorの責務とするため、今回のJSON Schemaで実現しようとしないこと。
-
-- record_idのDataset全体での一意性
-- session_idのDataset全体での一意性
-- correction_of_record_idの参照先の実在確認
-- 修正元と修正版の同一Session確認
-- 修正元と修正版のレコード種別一致確認
-- 修正参照の循環検出
-- 修正元1件に対する修正版の分岐検出
-- previous_record_idの参照先の実在確認
-- previous_record_idの同一Session確認
-- previous_record_idの時系列チェーン整合性
-- source_response_record_idの参照先の実在確認
-- source_response_record_idの同一Session確認
-
-これらの検証をJSON Schemaに無理に組み込まないこと。
-
-## 8. 作業手順
-
-1. 対象Schemaファイルの現在の内容を確認する。
-2. 現在の定義と本プロンプトの要求を照合する。
-3. 問題点を整理する。
-4. 共通定義と各レコード定義の合成を修正する。
-5. UUIDv7および各Record IDのPatternを修正する。
-6. R00〜R04の必須項目・型・NULL条件を再確認する。
-7. R02/R03のintermediate_evaluationを修正する。
-8. Draft 2020-12の構造として整合性を確認する。
-9. 変更したSchemaファイルを再読込する。
-10. 実際の内容が要求を満たしているか確認する。
-
-## 9. 変更範囲と禁止事項
-
-変更を許可するファイルは以下の1つだけ。
-
-`OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
-
-以下は禁止する。
+以下は禁止します。
 
 - Pythonファイルの変更
-- テストファイルの変更
-- 新規ファイル・ディレクトリの作成
+- テストコードの変更
 - 設計文書の変更
+- 新規ファイルの作成
+- パッケージの追加・インストール
 - Git操作
 - Schema Versionの変更
-- 本プロンプトに記載されていない仕様の独自追加
-- 既存の項目名の変更
-- 未確定の内部構造の詳細化
+- 指定されていない制約の追加
 
-JSON Schemaの検証については、既存環境で利用可能なValidatorがあれば使用してよい。依存パッケージのインストールや他ファイルの変更は行わないこと。
+## 3. Schema全体の構造
 
-Validatorが利用できない場合は、JSON構文の検証とSchema構造の確認を実施し、未実施の検証を明示すること。
+既存ファイルの内容を部分的に継ぎ足すのではなく、以下の構造になるように修正してください。
 
-可能であれば、以下のケースをメモリ上のテストデータで検証すること。
+```text
+Root
+├── $schema
+├── title
+├── description
+├── type: object
+├── oneOf
+│   ├── $ref: record_r00
+│   ├── $ref: record_r01
+│   ├── $ref: record_r02
+│   ├── $ref: record_r03
+│   └── $ref: record_r04
+│
+└── $defs
+    ├── uuid_v7
+    ├── common_items
+    ├── intermediate_evaluation_object_r02
+    ├── intermediate_evaluation_object_r03
+    ├── record_r00
+    ├── record_r01
+    ├── record_r02
+    ├── record_r03
+    └── record_r04
+```
 
-- R00〜R04の正常データが受理される。
-- 共通項目が不足したデータが拒否される。
-- レコード固有の必須項目が不足したデータが拒否される。
-- 誤ったRecord ID Prefixが拒否される。
-- 不正なUUIDv7が拒否される。
-- 未定義のトップレベル項目が拒否される。
-- R02/R03のintermediate_evaluationがnullの場合に受理される。
-- R02/R03のintermediate_evaluationが正しい評価配列の場合に受理される。
-- 空のintermediate_evaluation配列が拒否される。
-- R02にR03用の評価項目が混入した場合に拒否される（scoresの追加プロパティ制約による）。
+### 3.1 Root
 
-## 10. 完了報告
+以下を使用してください。
 
-作業完了後、以下を報告すること。
+- `$schema`: `https://json-schema.org/draft/2020-12/schema`
+- `title`: `Raw Data Schema`
+- `type`: `object`
 
-1. 変更したファイルパス
-2. 共通項目とレコード固有項目の合成方法
-3. UUIDv7のPattern
-4. R00〜R04のRecord ID Pattern
-5. intermediate_evaluationの修正内容
-6. 必須項目・NULL条件の確認結果
-7. Draft 2020-12の構造検証結果
-8. 正常・異常ケースの検証結果
-9. 未実施の検証
-10. 今後のValidator実装に残る検証責務
-11. 未解決の問題
+Rootの`oneOf`はR00〜R04の5種類を参照してください。
 
-必ず変更後のSchemaファイルを再読込して確認すること。
+### 3.2 UUIDv7
 
-検証していない項目について、検証済みと報告してはならない。
+`$defs.uuid_v7`を次の定義にしてください。
 
-本作業ではSchemaファイルの修正のみを行い、Python側のValidator実装には着手しないこと。
+```json
+"uuid_v7": {
+  "type": "string",
+  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+}
+```
+
+UUIDは以下を満たすものとします。
+
+- 小文字の16進数
+- 8-4-4-4-12形式
+- Version 7
+- RFC UUID Variant（8、9、a、b）
+
+### 3.3 common_items
+
+`$defs.common_items`は以下の構造にしてください。
+
+```json
+"common_items": {
+  "type": "object",
+  "properties": {
+    "record_id": {
+      "type": "string",
+      "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "session_id": {
+      "$ref": "#/$defs/uuid_v7"
+    },
+    "correction_of_record_id": {
+      "type": ["string", "null"],
+      "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "logical_schema_version": {
+      "type": "string",
+      "const": "1.8"
+    },
+    "physical_schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "oca_version": {
+      "type": "string"
+    },
+    "collector_version": {
+      "type": "string"
+    },
+    "environment": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "record_id",
+    "session_id",
+    "correction_of_record_id",
+    "logical_schema_version",
+    "physical_schema_version",
+    "oca_version",
+    "collector_version",
+    "environment"
+  ]
+}
+```
+
+**重要：common_itemsには`additionalProperties: false`を設定しないでください。**
+
+## 4. 各Recordの共通構造
+
+R00〜R04の各Record定義は、以下の構造に統一してください。
+
+```json
+"record_r00": {
+  "title": "R00: Session Context",
+  "allOf": [
+    {
+      "$ref": "#/$defs/common_items"
+    }
+  ],
+  "properties": {
+    "...": {}
+  },
+  "required": [
+    "..."
+  ],
+  "unevaluatedProperties": false
+}
+```
+
+R01〜R04も同じ構造にしてください。
+
+**重要な実装条件**
+
+1. 共通項目は`allOf`で`common_items`を参照する。
+2. レコード固有項目は各Recordの`properties`に直接定義する。
+3. 各Recordの`required`には共通項目を重複して記述せず、固有の必須項目だけを記述する。
+4. `unevaluatedProperties: false`は各Record定義のルートに置く。
+5. `common_items`および各Recordの内部に`additionalProperties: false`を置かない。
+6. R02の`response`および評価オブジェクト内部の`scores`は、それぞれ後述の個別ルールに従う。
+
+この構造によって、共通項目と固有項目を両方許容しながら、定義されていないRecord直下のプロパティを拒否してください。
+
+## 5. Record固有の定義
+
+以下の内容をそのまま実装してください。
+
+### 5.1 R00：Session Context
+
+`record_r00`の固有プロパティ：
+
+| Field | Type | 制約 |
+|---|---|---|
+| created_at | string | format: date-time |
+| learning_mode | string | enum: ResultOnly, All |
+| initial_request | string | 制約なし |
+| pre_session_interactions | array | items: object |
+| confirmed_prompt | string / null | 制約なし |
+
+固有のrequired：
+
+```json
+[
+  "created_at",
+  "learning_mode",
+  "initial_request",
+  "pre_session_interactions",
+  "confirmed_prompt"
+]
+```
+
+### 5.2 R01：Session
+
+`record_r01`の固有プロパティ：
+
+| Field | Type | 制約 |
+|---|---|---|
+| status | string | enum: Completed, AbnormalEnded, Interrupted |
+| started_at | string / null | format: date-time |
+| completed_at | string / null | format: date-time |
+| interruption_reason | string / null | 制約なし |
+| baseline_commit_sha | string / null | 制約なし |
+| final_commit_sha | string / null | 制約なし |
+
+固有のrequired：
+
+```json
+[
+  "status",
+  "started_at",
+  "completed_at",
+  "interruption_reason",
+  "baseline_commit_sha",
+  "final_commit_sha"
+]
+```
+
+Git SHAに対するPatternは追加しないでください。
+
+### 5.3 R02：Model Interaction
+
+`record_r02`の固有プロパティ：
+
+| Field | Type | 制約 |
+|---|---|---|
+| previous_record_id | string / null | R02またはR03のRecord ID |
+| created_at | string | format: date-time |
+| request_messages | array | items: object |
+| tool_definitions | array | items: object |
+| response | object | 下記参照 |
+| tool_results | array | items: object |
+| tool_errors | array | items: object |
+| intermediate_evaluation | array / null | 下記参照 |
+
+#### previous_record_id
+
+以下のPatternを使用してください。
+
+```regex
+^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+```
+
+#### response
+
+以下の構造にしてください。
+
+```json
+"response": {
+  "type": "object",
+  "description": "Model response",
+  "properties": {
+    "content": {
+      "type": ["string", "null"]
+    },
+    "tool_calls": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object"
+      }
+    },
+    "thinking": {
+      "type": ["string", "null"]
+    }
+  },
+  "additionalProperties": true
+}
+```
+
+モデル固有の追加フィールドを許容してください。
+
+#### intermediate_evaluation
+
+以下の構造にしてください。
+
+```json
+"intermediate_evaluation": {
+  "type": ["array", "null"],
+  "minItems": 1,
+  "items": {
+    "$ref": "#/$defs/intermediate_evaluation_object_r02"
+  }
+}
+```
+
+`null`は許可し、配列の場合は1件以上を必須とします。
+
+#### R02の固有required
+
+```json
+[
+  "previous_record_id",
+  "created_at",
+  "request_messages",
+  "tool_definitions",
+  "response",
+  "tool_results",
+  "tool_errors",
+  "intermediate_evaluation"
+]
+```
+
+### 5.4 R03：Interpretation
+
+`record_r03`の固有プロパティ：
+
+| Field | Type | 制約 |
+|---|---|---|
+| previous_record_id | string / null | R02またはR03のRecord ID |
+| source_response_record_id | string / null | R02のRecord ID |
+| created_at | string | format: date-time |
+| requirements | array | items: object |
+| constraints | array | items: object |
+| tasks | array | items: object |
+| assumptions | array | items: object |
+| ambiguities | array | items: object |
+| intermediate_evaluation | array / null | 下記参照 |
+
+#### previous_record_id
+
+R02と同じPatternを使用してください。
+
+```regex
+^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+```
+
+#### source_response_record_id
+
+以下のPatternを使用してください。
+
+```regex
+^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+```
+
+#### intermediate_evaluation
+
+以下の構造にしてください。
+
+```json
+"intermediate_evaluation": {
+  "type": ["array", "null"],
+  "minItems": 1,
+  "items": {
+    "$ref": "#/$defs/intermediate_evaluation_object_r03"
+  }
+}
+```
+
+#### R03の固有required
+
+```json
+[
+  "previous_record_id",
+  "source_response_record_id",
+  "created_at",
+  "requirements",
+  "constraints",
+  "tasks",
+  "assumptions",
+  "ambiguities",
+  "intermediate_evaluation"
+]
+```
+
+### 5.5 R04：Evaluation
+
+`record_r04`の固有プロパティ：
+
+| Field | Type | 制約 |
+|---|---|---|
+| result | string | enum: Pass, Fail |
+| evaluation_criteria_version | string | 制約なし |
+| evaluated_at | string | format: date-time |
+| comments | string / null | 制約なし |
+| evaluator | string | enum: User, Administrator |
+
+固有のrequired：
+
+```json
+[
+  "result",
+  "evaluation_criteria_version",
+  "evaluated_at",
+  "comments",
+  "evaluator"
+]
+```
+
+## 6. 中間評価オブジェクト
+
+以下の2種類を独立した`$defs`として定義してください。
+
+### 6.1 intermediate_evaluation_object_r02
+
+```json
+"intermediate_evaluation_object_r02": {
+  "type": "object",
+  "properties": {
+    "evaluator": {
+      "type": "string",
+      "enum": ["User", "Administrator"]
+    },
+    "evaluated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "evaluation_criteria_version": {
+      "type": "string"
+    },
+    "scores": {
+      "type": "object",
+      "properties": {
+        "correctness": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "completeness": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "instruction_compliance": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "consistency": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "tool_selection": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "tool_execution": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "comments": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": [
+    "evaluator",
+    "evaluated_at",
+    "evaluation_criteria_version",
+    "scores",
+    "comments"
+  ],
+  "additionalProperties": false
+}
+```
+
+### 6.2 intermediate_evaluation_object_r03
+
+```json
+"intermediate_evaluation_object_r03": {
+  "type": "object",
+  "properties": {
+    "evaluator": {
+      "type": "string",
+      "enum": ["User", "Administrator"]
+    },
+    "evaluated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "evaluation_criteria_version": {
+      "type": "string"
+    },
+    "scores": {
+      "type": "object",
+      "properties": {
+        "correctness": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "completeness": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "instruction_compliance": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        },
+        "consistency": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "comments": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": [
+    "evaluator",
+    "evaluated_at",
+    "evaluation_criteria_version",
+    "scores",
+    "comments"
+  ],
+  "additionalProperties": false
+}
+```
+
+R02とR03の`scores`に含まれるフィールドを混在させないでください。
+
+`scores`の内部に定義されていないフィールドを許可してはいけません。
+
+## 7. Record IDの共通ルール
+
+D04で合意したRecord ID形式を必ず維持してください。
+
+```text
+R00_<UUIDv7>
+R01_<UUIDv7>
+R02_<UUIDv7>
+R03_<UUIDv7>
+R04_<UUIDv7>
+```
+
+各Recordの`record_id`に設定するPatternは以下のとおりです。
+
+| Record | Pattern |
+|---|---|
+| R00 | `^R00_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
+| R01 | `^R01_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
+| R02 | `^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
+| R03 | `^R03_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
+| R04 | `^R04_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
+
+共通定義の`record_id`はR00〜R04を許容するPatternとし、各Record定義側で自身のPrefixに限定するPatternを追加してください。
+
+具体的には、各Recordの`properties.record_id`に、以下のような`allOf`を設定してください。
+
+```json
+"record_id": {
+  "allOf": [
+    {
+      "$ref": "#/$defs/common_items/properties/record_id"
+    },
+    {
+      "pattern": "^R00_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    }
+  ]
+}
+```
+
+R01〜R04も、それぞれ対応するPrefixに変更してください。
+
+この指定によって、共通項目としてのRecord ID形式と、個別RecordのPrefix制約を両方適用してください。
+
+## 8. 追加制約を禁止する項目
+
+以下については、今回新たな制約を追加しないでください。
+
+- `oca_version`に`minLength`を追加しない。
+- `collector_version`に`minLength`を追加しない。
+- `evaluation_criteria_version`に`minLength`を追加しない。
+- Git SHAのPatternを追加しない。
+- `environment`の内部構造を詳細化しない。
+- `request_messages`の内部構造を詳細化しない。
+- `tool_definitions`の内部構造を詳細化しない。
+- `tool_results`の内部構造を詳細化しない。
+- `tool_errors`の内部構造を詳細化しない。
+- `pre_session_interactions`の内部構造を詳細化しない。
+- R03の各配列要素の内部構造を詳細化しない。
+
+既存の仕様にない制約を独自に追加しないでください。
+
+## 9. 修正後の検証
+
+ファイルを修正した後、必ず以下を実施してください。
+
+### 9.1 JSONとしての構文検証
+
+修正したファイルをJSONとして読み込めることを確認してください。
+
+### 9.2 JSON Schema Meta-Schema検証
+
+Draft 2020-12のMeta-Schemaに対して、修正したSchema自体を検証してください。
+
+既に利用可能な検証ライブラリが存在する場合は、それを使用してください。
+
+新しいパッケージをインストールしてはいけません。
+
+### 9.3 正常系検証
+
+以下の5種類のRecordがそれぞれSchemaを通過することを確認してください。
+
+- R00
+- R01
+- R02
+- R03
+- R04
+
+特に、共通項目と固有項目が同時に指定された場合に正常に通過することを確認してください。
+
+### 9.4 異常系検証
+
+以下を検証してください。
+
+1. 共通必須項目が不足しているRecordは拒否される。
+2. 固有必須項目が不足しているRecordは拒否される。
+3. R00にR01のRecord IDを設定した場合は拒否される。
+4. Record IDのPrefixがない場合は拒否される。
+5. Record IDのPrefixとUUIDの間がハイフンの場合は拒否される。
+6. UUIDのVersionが7でない場合は拒否される。
+7. UUIDのVariantが8、9、a、b以外の場合は拒否される。
+8. UUIDが8-4-4-4-12形式でない場合は拒否される。
+9. 未定義のRecord直下プロパティがある場合は拒否される。
+10. `intermediate_evaluation`が省略されている場合は拒否される。
+11. `intermediate_evaluation`が空配列の場合は拒否される。
+12. `intermediate_evaluation`がnullの場合は許可される。
+13. R02の評価オブジェクトにR03専用のスコア項目を追加した場合は拒否される。
+14. R03の評価オブジェクトにR02専用のスコア項目を追加した場合は拒否される。
+15. R02/R03の評価オブジェクトに必須項目が不足している場合は拒否される。
+16. `response`にモデル固有の追加プロパティがある場合は許可される。
+
+### 9.5 format検証について
+
+`format: date-time`については、Meta-Schema検証と実際のFormat Assertionを区別してください。
+
+利用した検証ライブラリでFormat Assertionが有効になっているかを確認し、確認できた範囲を報告してください。
+
+Format Assertionが有効でない場合は、Schema自体の構造検証と日時値の検証を混同しないでください。
+
+## 10. 作業完了報告
+
+作業終了後、以下を報告してください。
+
+1. 変更したファイル
+2. 実際に変更した内容
+3. JSON構文検証の結果
+4. Meta-Schema検証の結果
+5. 正常系検証の結果
+6. 異常系検証の結果
+7. Format Assertionの確認結果
+8. 実施できなかった検証とその理由
+
+実施していない検証を実施済みとして報告してはいけません。
+
+最後に修正後のファイルを再度読み込み、意図した構造になっていることを確認してください。
+
+**今回の作業は指定されたJSON Schemaファイルの修正のみです。設計変更や追加実装は行わないでください。**
