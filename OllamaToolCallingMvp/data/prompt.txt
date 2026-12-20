@@ -1,665 +1,575 @@
-# 作業依頼：Raw Data JSON Schemaの全面修正
+# 作業依頼：Raw Data JSON Schemaの全文置換
 
 ## 1. 作業目的
 
-既存のRaw Data JSON Schemaに存在する構造上の不整合を修正してください。
+`OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json` を、以下に記載する完成済みJSON Schemaの全文で置き換えてください。
 
-今回は設計の検討や改善案の提案は不要です。以下に記載した実装構造・プロパティ・制約に従い、指定ファイルを直接修正してください。
+現在のファイルは内容が削除され、空になっていることを前提とします。
 
-**記載された内容を独自に解釈して変更したり、省略したりしないでください。**
+今回の作業では、Schemaの設計・再構成・補完を行う必要はありません。以下のJSONをそのままファイルに反映してください。
 
-## 2. 変更対象
+## 2. 作業範囲
 
-以下のファイルのみを変更してください。
+### 変更対象
 
-`OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
+- `OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
 
-以下は禁止します。
+### 禁止事項
 
-- Pythonファイルの変更
-- テストコードの変更
-- 設計文書の変更
-- 新規ファイルの作成
-- パッケージの追加・インストール
-- Git操作
-- Schema Versionの変更
-- 指定されていない制約の追加
+- 上記以外のファイルを変更しない。
+- Pythonコードを変更しない。
+- テストコードを変更・追加しない。
+- READMEや設計文書を変更しない。
+- Schema Versionを変更しない。
+- パッケージを追加・インストールしない。
+- Git操作を実行しない。
+- 以下のJSONの内容を独自判断で変更・省略しない。
+- 不明点を推測で補完しない。
 
-## 3. Schema全体の構造
+## 3. 置換するファイル内容
 
-既存ファイルの内容を部分的に継ぎ足すのではなく、以下の構造になるように修正してください。
-
-```text
-Root
-├── $schema
-├── title
-├── description
-├── type: object
-├── oneOf
-│   ├── $ref: record_r00
-│   ├── $ref: record_r01
-│   ├── $ref: record_r02
-│   ├── $ref: record_r03
-│   └── $ref: record_r04
-│
-└── $defs
-    ├── uuid_v7
-    ├── common_items
-    ├── intermediate_evaluation_object_r02
-    ├── intermediate_evaluation_object_r03
-    ├── record_r00
-    ├── record_r01
-    ├── record_r02
-    ├── record_r03
-    └── record_r04
-```
-
-### 3.1 Root
-
-以下を使用してください。
-
-- `$schema`: `https://json-schema.org/draft/2020-12/schema`
-- `title`: `Raw Data Schema`
-- `type`: `object`
-
-Rootの`oneOf`はR00〜R04の5種類を参照してください。
-
-### 3.2 UUIDv7
-
-`$defs.uuid_v7`を次の定義にしてください。
+以下をファイルの先頭から末尾まで、そのまま保存してください。
 
 ```json
-"uuid_v7": {
-  "type": "string",
-  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-}
-```
-
-UUIDは以下を満たすものとします。
-
-- 小文字の16進数
-- 8-4-4-4-12形式
-- Version 7
-- RFC UUID Variant（8、9、a、b）
-
-### 3.3 common_items
-
-`$defs.common_items`は以下の構造にしてください。
-
-```json
-"common_items": {
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Raw Data Schema",
+  "description": "JSON Schema for OCA Learning Data Beta Raw Data (R00-R04 records)",
   "type": "object",
-  "properties": {
-    "record_id": {
-      "type": "string",
-      "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-    },
-    "session_id": {
-      "$ref": "#/$defs/uuid_v7"
-    },
-    "correction_of_record_id": {
-      "type": ["string", "null"],
-      "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-    },
-    "logical_schema_version": {
-      "type": "string",
-      "const": "1.8"
-    },
-    "physical_schema_version": {
-      "type": "string",
-      "const": "1.0.0"
-    },
-    "oca_version": {
-      "type": "string"
-    },
-    "collector_version": {
-      "type": "string"
-    },
-    "environment": {
-      "type": "object"
-    }
-  },
-  "required": [
-    "record_id",
-    "session_id",
-    "correction_of_record_id",
-    "logical_schema_version",
-    "physical_schema_version",
-    "oca_version",
-    "collector_version",
-    "environment"
-  ]
-}
-```
-
-**重要：common_itemsには`additionalProperties: false`を設定しないでください。**
-
-## 4. 各Recordの共通構造
-
-R00〜R04の各Record定義は、以下の構造に統一してください。
-
-```json
-"record_r00": {
-  "title": "R00: Session Context",
-  "allOf": [
-    {
-      "$ref": "#/$defs/common_items"
-    }
+  "oneOf": [
+    { "$ref": "#/$defs/record_r00" },
+    { "$ref": "#/$defs/record_r01" },
+    { "$ref": "#/$defs/record_r02" },
+    { "$ref": "#/$defs/record_r03" },
+    { "$ref": "#/$defs/record_r04" }
   ],
-  "properties": {
-    "...": {}
-  },
-  "required": [
-    "..."
-  ],
-  "unevaluatedProperties": false
-}
-```
-
-R01〜R04も同じ構造にしてください。
-
-**重要な実装条件**
-
-1. 共通項目は`allOf`で`common_items`を参照する。
-2. レコード固有項目は各Recordの`properties`に直接定義する。
-3. 各Recordの`required`には共通項目を重複して記述せず、固有の必須項目だけを記述する。
-4. `unevaluatedProperties: false`は各Record定義のルートに置く。
-5. `common_items`および各Recordの内部に`additionalProperties: false`を置かない。
-6. R02の`response`および評価オブジェクト内部の`scores`は、それぞれ後述の個別ルールに従う。
-
-この構造によって、共通項目と固有項目を両方許容しながら、定義されていないRecord直下のプロパティを拒否してください。
-
-## 5. Record固有の定義
-
-以下の内容をそのまま実装してください。
-
-### 5.1 R00：Session Context
-
-`record_r00`の固有プロパティ：
-
-| Field | Type | 制約 |
-|---|---|---|
-| created_at | string | format: date-time |
-| learning_mode | string | enum: ResultOnly, All |
-| initial_request | string | 制約なし |
-| pre_session_interactions | array | items: object |
-| confirmed_prompt | string / null | 制約なし |
-
-固有のrequired：
-
-```json
-[
-  "created_at",
-  "learning_mode",
-  "initial_request",
-  "pre_session_interactions",
-  "confirmed_prompt"
-]
-```
-
-### 5.2 R01：Session
-
-`record_r01`の固有プロパティ：
-
-| Field | Type | 制約 |
-|---|---|---|
-| status | string | enum: Completed, AbnormalEnded, Interrupted |
-| started_at | string / null | format: date-time |
-| completed_at | string / null | format: date-time |
-| interruption_reason | string / null | 制約なし |
-| baseline_commit_sha | string / null | 制約なし |
-| final_commit_sha | string / null | 制約なし |
-
-固有のrequired：
-
-```json
-[
-  "status",
-  "started_at",
-  "completed_at",
-  "interruption_reason",
-  "baseline_commit_sha",
-  "final_commit_sha"
-]
-```
-
-Git SHAに対するPatternは追加しないでください。
-
-### 5.3 R02：Model Interaction
-
-`record_r02`の固有プロパティ：
-
-| Field | Type | 制約 |
-|---|---|---|
-| previous_record_id | string / null | R02またはR03のRecord ID |
-| created_at | string | format: date-time |
-| request_messages | array | items: object |
-| tool_definitions | array | items: object |
-| response | object | 下記参照 |
-| tool_results | array | items: object |
-| tool_errors | array | items: object |
-| intermediate_evaluation | array / null | 下記参照 |
-
-#### previous_record_id
-
-以下のPatternを使用してください。
-
-```regex
-^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
-```
-
-#### response
-
-以下の構造にしてください。
-
-```json
-"response": {
-  "type": "object",
-  "description": "Model response",
-  "properties": {
-    "content": {
-      "type": ["string", "null"]
+  "$defs": {
+    "uuid_v7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     },
-    "tool_calls": {
-      "type": ["array", "null"],
-      "items": {
-        "type": "object"
-      }
+    "common_items": {
+      "type": "object",
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "session_id": {
+          "$ref": "#/$defs/uuid_v7"
+        },
+        "correction_of_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "logical_schema_version": {
+          "type": "string",
+          "const": "1.8"
+        },
+        "physical_schema_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "oca_version": {
+          "type": "string"
+        },
+        "collector_version": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "record_id",
+        "session_id",
+        "correction_of_record_id",
+        "logical_schema_version",
+        "physical_schema_version",
+        "oca_version",
+        "collector_version",
+        "environment"
+      ]
     },
-    "thinking": {
-      "type": ["string", "null"]
+    "intermediate_evaluation_object_r02": {
+      "type": "object",
+      "properties": {
+        "evaluator": {
+          "type": "string",
+          "enum": ["User", "Administrator"]
+        },
+        "evaluated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evaluation_criteria_version": {
+          "type": "string"
+        },
+        "scores": {
+          "type": "object",
+          "properties": {
+            "correctness": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "completeness": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "instruction_compliance": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "consistency": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "tool_selection": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "tool_execution": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "correctness",
+            "completeness",
+            "instruction_compliance",
+            "consistency",
+            "tool_selection",
+            "tool_execution"
+          ],
+          "additionalProperties": false
+        },
+        "comments": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "evaluator",
+        "evaluated_at",
+        "evaluation_criteria_version",
+        "scores",
+        "comments"
+      ],
+      "additionalProperties": false
+    },
+    "intermediate_evaluation_object_r03": {
+      "type": "object",
+      "properties": {
+        "evaluator": {
+          "type": "string",
+          "enum": ["User", "Administrator"]
+        },
+        "evaluated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "evaluation_criteria_version": {
+          "type": "string"
+        },
+        "scores": {
+          "type": "object",
+          "properties": {
+            "correctness": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "completeness": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "instruction_compliance": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            },
+            "consistency": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "correctness",
+            "completeness",
+            "instruction_compliance",
+            "consistency"
+          ],
+          "additionalProperties": false
+        },
+        "comments": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "evaluator",
+        "evaluated_at",
+        "evaluation_criteria_version",
+        "scores",
+        "comments"
+      ],
+      "additionalProperties": false
+    },
+    "record_r00": {
+      "title": "R00: Session Context",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R00_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "learning_mode": {
+          "type": "string",
+          "enum": ["ResultOnly", "All"]
+        },
+        "initial_request": {
+          "type": "string"
+        },
+        "pre_session_interactions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "confirmed_prompt": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "created_at",
+        "learning_mode",
+        "initial_request",
+        "pre_session_interactions",
+        "confirmed_prompt"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r01": {
+      "title": "R01: Session",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R01_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "AbnormalEnded", "Interrupted"]
+        },
+        "started_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "completed_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "interruption_reason": {
+          "type": ["string", "null"]
+        },
+        "baseline_commit_sha": {
+          "type": ["string", "null"]
+        },
+        "final_commit_sha": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "status",
+        "started_at",
+        "completed_at",
+        "interruption_reason",
+        "baseline_commit_sha",
+        "final_commit_sha"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r02": {
+      "title": "R02: Model Interaction",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "previous_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "request_messages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tool_definitions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "response": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": ["string", "null"]
+            },
+            "tool_calls": {
+              "type": ["array", "null"],
+              "items": {
+                "type": "object"
+              }
+            },
+            "thinking": {
+              "type": ["string", "null"]
+            }
+          },
+          "additionalProperties": true
+        },
+        "tool_results": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tool_errors": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "intermediate_evaluation": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/intermediate_evaluation_object_r02"
+          }
+        }
+      },
+      "required": [
+        "previous_record_id",
+        "created_at",
+        "request_messages",
+        "tool_definitions",
+        "response",
+        "tool_results",
+        "tool_errors",
+        "intermediate_evaluation"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r03": {
+      "title": "R03: Interpretation",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R03_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "previous_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "source_response_record_id": {
+          "type": ["string", "null"],
+          "pattern": "^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "ambiguities": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "intermediate_evaluation": {
+          "type": ["array", "null"],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/intermediate_evaluation_object_r03"
+          }
+        }
+      },
+      "required": [
+        "previous_record_id",
+        "source_response_record_id",
+        "created_at",
+        "requirements",
+        "constraints",
+        "tasks",
+        "assumptions",
+        "ambiguities",
+        "intermediate_evaluation"
+      ],
+      "unevaluatedProperties": false
+    },
+    "record_r04": {
+      "title": "R04: Evaluation",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common_items" }
+      ],
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^R04_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "result": {
+          "type": "string",
+          "enum": ["Pass", "Fail"]
+        },
+        "evaluation_criteria_version": {
+          "type": "string"
+        },
+        "evaluated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "comments": {
+          "type": ["string", "null"]
+        },
+        "evaluator": {
+          "type": "string",
+          "enum": ["User", "Administrator"]
+        }
+      },
+      "required": [
+        "result",
+        "evaluation_criteria_version",
+        "evaluated_at",
+        "comments",
+        "evaluator"
+      ],
+      "unevaluatedProperties": false
     }
-  },
-  "additionalProperties": true
-}
-```
-
-モデル固有の追加フィールドを許容してください。
-
-#### intermediate_evaluation
-
-以下の構造にしてください。
-
-```json
-"intermediate_evaluation": {
-  "type": ["array", "null"],
-  "minItems": 1,
-  "items": {
-    "$ref": "#/$defs/intermediate_evaluation_object_r02"
   }
 }
 ```
 
-`null`は許可し、配列の場合は1件以上を必須とします。
-
-#### R02の固有required
-
-```json
-[
-  "previous_record_id",
-  "created_at",
-  "request_messages",
-  "tool_definitions",
-  "response",
-  "tool_results",
-  "tool_errors",
-  "intermediate_evaluation"
-]
-```
-
-### 5.4 R03：Interpretation
-
-`record_r03`の固有プロパティ：
-
-| Field | Type | 制約 |
-|---|---|---|
-| previous_record_id | string / null | R02またはR03のRecord ID |
-| source_response_record_id | string / null | R02のRecord ID |
-| created_at | string | format: date-time |
-| requirements | array | items: object |
-| constraints | array | items: object |
-| tasks | array | items: object |
-| assumptions | array | items: object |
-| ambiguities | array | items: object |
-| intermediate_evaluation | array / null | 下記参照 |
-
-#### previous_record_id
-
-R02と同じPatternを使用してください。
-
-```regex
-^R0[23]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
-```
-
-#### source_response_record_id
-
-以下のPatternを使用してください。
-
-```regex
-^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
-```
-
-#### intermediate_evaluation
-
-以下の構造にしてください。
-
-```json
-"intermediate_evaluation": {
-  "type": ["array", "null"],
-  "minItems": 1,
-  "items": {
-    "$ref": "#/$defs/intermediate_evaluation_object_r03"
-  }
-}
-```
-
-#### R03の固有required
-
-```json
-[
-  "previous_record_id",
-  "source_response_record_id",
-  "created_at",
-  "requirements",
-  "constraints",
-  "tasks",
-  "assumptions",
-  "ambiguities",
-  "intermediate_evaluation"
-]
-```
-
-### 5.5 R04：Evaluation
-
-`record_r04`の固有プロパティ：
-
-| Field | Type | 制約 |
-|---|---|---|
-| result | string | enum: Pass, Fail |
-| evaluation_criteria_version | string | 制約なし |
-| evaluated_at | string | format: date-time |
-| comments | string / null | 制約なし |
-| evaluator | string | enum: User, Administrator |
-
-固有のrequired：
-
-```json
-[
-  "result",
-  "evaluation_criteria_version",
-  "evaluated_at",
-  "comments",
-  "evaluator"
-]
-```
-
-## 6. 中間評価オブジェクト
-
-以下の2種類を独立した`$defs`として定義してください。
-
-### 6.1 intermediate_evaluation_object_r02
-
-```json
-"intermediate_evaluation_object_r02": {
-  "type": "object",
-  "properties": {
-    "evaluator": {
-      "type": "string",
-      "enum": ["User", "Administrator"]
-    },
-    "evaluated_at": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "evaluation_criteria_version": {
-      "type": "string"
-    },
-    "scores": {
-      "type": "object",
-      "properties": {
-        "correctness": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "completeness": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "instruction_compliance": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "consistency": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "tool_selection": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "tool_execution": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        }
-      },
-      "additionalProperties": false
-    },
-    "comments": {
-      "type": ["string", "null"]
-    }
-  },
-  "required": [
-    "evaluator",
-    "evaluated_at",
-    "evaluation_criteria_version",
-    "scores",
-    "comments"
-  ],
-  "additionalProperties": false
-}
-```
-
-### 6.2 intermediate_evaluation_object_r03
-
-```json
-"intermediate_evaluation_object_r03": {
-  "type": "object",
-  "properties": {
-    "evaluator": {
-      "type": "string",
-      "enum": ["User", "Administrator"]
-    },
-    "evaluated_at": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "evaluation_criteria_version": {
-      "type": "string"
-    },
-    "scores": {
-      "type": "object",
-      "properties": {
-        "correctness": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "completeness": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "instruction_compliance": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        },
-        "consistency": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 5
-        }
-      },
-      "additionalProperties": false
-    },
-    "comments": {
-      "type": ["string", "null"]
-    }
-  },
-  "required": [
-    "evaluator",
-    "evaluated_at",
-    "evaluation_criteria_version",
-    "scores",
-    "comments"
-  ],
-  "additionalProperties": false
-}
-```
-
-R02とR03の`scores`に含まれるフィールドを混在させないでください。
-
-`scores`の内部に定義されていないフィールドを許可してはいけません。
-
-## 7. Record IDの共通ルール
-
-D04で合意したRecord ID形式を必ず維持してください。
-
-```text
-R00_<UUIDv7>
-R01_<UUIDv7>
-R02_<UUIDv7>
-R03_<UUIDv7>
-R04_<UUIDv7>
-```
-
-各Recordの`record_id`に設定するPatternは以下のとおりです。
-
-| Record | Pattern |
-|---|---|
-| R00 | `^R00_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
-| R01 | `^R01_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
-| R02 | `^R02_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
-| R03 | `^R03_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
-| R04 | `^R04_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` |
-
-共通定義の`record_id`はR00〜R04を許容するPatternとし、各Record定義側で自身のPrefixに限定するPatternを追加してください。
-
-具体的には、各Recordの`properties.record_id`に、以下のような`allOf`を設定してください。
-
-```json
-"record_id": {
-  "allOf": [
-    {
-      "$ref": "#/$defs/common_items/properties/record_id"
-    },
-    {
-      "pattern": "^R00_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-    }
-  ]
-}
-```
-
-R01〜R04も、それぞれ対応するPrefixに変更してください。
-
-この指定によって、共通項目としてのRecord ID形式と、個別RecordのPrefix制約を両方適用してください。
-
-## 8. 追加制約を禁止する項目
-
-以下については、今回新たな制約を追加しないでください。
-
-- `oca_version`に`minLength`を追加しない。
-- `collector_version`に`minLength`を追加しない。
-- `evaluation_criteria_version`に`minLength`を追加しない。
-- Git SHAのPatternを追加しない。
-- `environment`の内部構造を詳細化しない。
-- `request_messages`の内部構造を詳細化しない。
-- `tool_definitions`の内部構造を詳細化しない。
-- `tool_results`の内部構造を詳細化しない。
-- `tool_errors`の内部構造を詳細化しない。
-- `pre_session_interactions`の内部構造を詳細化しない。
-- R03の各配列要素の内部構造を詳細化しない。
-
-既存の仕様にない制約を独自に追加しないでください。
-
-## 9. 修正後の検証
-
-ファイルを修正した後、必ず以下を実施してください。
-
-### 9.1 JSONとしての構文検証
-
-修正したファイルをJSONとして読み込めることを確認してください。
-
-### 9.2 JSON Schema Meta-Schema検証
-
-Draft 2020-12のMeta-Schemaに対して、修正したSchema自体を検証してください。
-
-既に利用可能な検証ライブラリが存在する場合は、それを使用してください。
-
-新しいパッケージをインストールしてはいけません。
-
-### 9.3 正常系検証
-
-以下の5種類のRecordがそれぞれSchemaを通過することを確認してください。
-
-- R00
-- R01
-- R02
-- R03
-- R04
-
-特に、共通項目と固有項目が同時に指定された場合に正常に通過することを確認してください。
-
-### 9.4 異常系検証
-
-以下を検証してください。
-
-1. 共通必須項目が不足しているRecordは拒否される。
-2. 固有必須項目が不足しているRecordは拒否される。
-3. R00にR01のRecord IDを設定した場合は拒否される。
-4. Record IDのPrefixがない場合は拒否される。
-5. Record IDのPrefixとUUIDの間がハイフンの場合は拒否される。
-6. UUIDのVersionが7でない場合は拒否される。
-7. UUIDのVariantが8、9、a、b以外の場合は拒否される。
-8. UUIDが8-4-4-4-12形式でない場合は拒否される。
-9. 未定義のRecord直下プロパティがある場合は拒否される。
-10. `intermediate_evaluation`が省略されている場合は拒否される。
-11. `intermediate_evaluation`が空配列の場合は拒否される。
-12. `intermediate_evaluation`がnullの場合は許可される。
-13. R02の評価オブジェクトにR03専用のスコア項目を追加した場合は拒否される。
-14. R03の評価オブジェクトにR02専用のスコア項目を追加した場合は拒否される。
-15. R02/R03の評価オブジェクトに必須項目が不足している場合は拒否される。
-16. `response`にモデル固有の追加プロパティがある場合は許可される。
-
-### 9.5 format検証について
-
-`format: date-time`については、Meta-Schema検証と実際のFormat Assertionを区別してください。
-
-利用した検証ライブラリでFormat Assertionが有効になっているかを確認し、確認できた範囲を報告してください。
-
-Format Assertionが有効でない場合は、Schema自体の構造検証と日時値の検証を混同しないでください。
-
-## 10. 作業完了報告
-
-作業終了後、以下を報告してください。
-
-1. 変更したファイル
-2. 実際に変更した内容
-3. JSON構文検証の結果
-4. Meta-Schema検証の結果
-5. 正常系検証の結果
-6. 異常系検証の結果
-7. Format Assertionの確認結果
-8. 実施できなかった検証とその理由
-
-実施していない検証を実施済みとして報告してはいけません。
-
-最後に修正後のファイルを再度読み込み、意図した構造になっていることを確認してください。
-
-**今回の作業は指定されたJSON Schemaファイルの修正のみです。設計変更や追加実装は行わないでください。**
+## 4. 実装後の確認
+
+ファイル保存後、以下を確認してください。
+
+### 4.1 ファイル内容
+
+- ファイルが空でないこと。
+- JSONとして正常にParseできること。
+- ファイルの先頭から末尾まで、上記のJSONと一致すること。
+- 余計な説明文やMarkdownのコードフェンスがファイル内に混入していないこと。
+- JSONの途中が欠落していないこと。
+
+### 4.2 JSON Schema検証
+
+JSON Schema Draft 2020-12に対応したValidatorでMeta-Schema検証を実施してください。
+
+`$schema` URIがDraft 2020-12の正しいURIであることも確認してください。
+
+### 4.3 正常系テスト
+
+R00〜R04それぞれについて、必須項目をすべて満たす正常なサンプルレコードを用意し、検証に成功することを確認してください。
+
+特に以下を確認してください。
+
+- 共通項目と各レコード固有項目が同時に存在できる。
+- R00〜R04のRecord ID Prefixがそれぞれ正しく検証される。
+- Session IDがUUIDv7形式である。
+- correction_of_record_idにNULLを指定できる。
+- R02/R03のintermediate_evaluationにNULLを指定できる。
+- R02/R03のintermediate_evaluationに1件以上の評価オブジェクトを指定できる。
+- R02 responseにSchemaで列挙されていないモデル固有フィールドを追加できる。
+
+### 4.4 異常系テスト
+
+少なくとも以下を検証してください。
+
+- 必須の共通項目を欠落させた場合に失敗する。
+- 必須の固有項目を欠落させた場合に失敗する。
+- Record IDのPrefixがレコード種別と一致しない場合に失敗する。
+- Record IDにPrefixがない場合に失敗する。
+- UUIDのVersionが7でない場合に失敗する。
+- UUIDのVariantが不正な場合に失敗する。
+- 不正なRecord ID形式を拒否する。
+- 未定義のルートプロパティを拒否する。
+- intermediate_evaluationを省略した場合に失敗する。
+- intermediate_evaluationに空配列を指定した場合に失敗する。
+- 評価オブジェクトの必須項目が欠落した場合に失敗する。
+- R02のscoresにR03専用のフィールド以外の不明フィールドを追加した場合に失敗する。
+- R03のscoresにR02専用のフィールドを追加した場合に失敗する。
+- スコアが0〜5の範囲外の場合に失敗する。
+
+`format: date-time`は、使用するValidatorの設定によってAnnotationとして扱われる場合とAssertionとして扱われる場合があります。Meta-Schema検証とFormat Assertionの検証結果を区別して報告してください。
+
+## 5. 作業完了報告
+
+以下を報告してください。
+
+1. 対象ファイルの置換が完了したか。
+2. JSON Parseの結果。
+3. Draft 2020-12 Meta-Schema検証の結果。
+4. 正常系テストの結果。
+5. 異常系テストの結果。
+6. 実行したテストと未実行のテスト。
+7. 変更したファイル一覧。
+8. 変更対象外のファイルに変更がないこと。
+9. 検証時に発見した問題と未解決事項。
+
+テストを実行していない場合は、実行したように報告しないでください。
+
+今回の作業はファイル置換と検証までです。Git CommitおよびPushは実行しないでください。
