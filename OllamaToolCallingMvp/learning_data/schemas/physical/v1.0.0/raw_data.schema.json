@@ -21,26 +21,28 @@
     }
   ],
   "$defs": {
-    "uuid_v7_pattern": {
-      "type": "string",
-      "pattern": "^\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-    },
+  "uuid_v7_pattern": {
+    "type": "string",
+    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+  },
     "common_items": {
       "properties": {
-        "record_id": {
-          "type": "string",
-          "description": "Record identifier with type prefix and UUIDv7",
-          "pattern": "^R\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-        },
-        "session_id": {
-          "type": "string",
-          "pattern": "^\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-        },
-        "correction_of_record_id": {
-          "type": ["string", "null"],
-          "description": "Reference to corrected record, null for normal records",
-          "pattern": "^R\\d{2}-[0-9a-f]{8}-7[0-9a-f]{3}-7[0-9a-f][89ab][0-9a-f]+-[0-9a-f]{4}$"
-        },
+  "common_items": {
+    "properties": {
+      "record_id": {
+        "type": "string",
+        "description": "Record identifier with type prefix and UUIDv7",
+        "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
+      "session_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
+      "correction_of_record_id": {
+        "type": ["string", "null"],
+        "description": "Reference to corrected record, null for normal records",
+        "pattern": "^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
         "logical_schema_version": {
           "type": "string",
           "const": "1.8"
