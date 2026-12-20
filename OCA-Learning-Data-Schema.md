@@ -694,6 +694,7 @@ R00〜R04のすべてのレコードは、以下の共通項目を保持する�
 |---|---|
 | `record_id` | レコード固有ID |
 | `session_id` | 所属Session ID |
+| `correction_of_record_id` | 修正版レコードが直接修正する対象のRecord ID。通常レコードではNULL |
 | `logical_schema_version` | Logical Schema Version |
 | `physical_schema_version` | Physical Schema Version |
 | `oca_version` | OCA Version |
