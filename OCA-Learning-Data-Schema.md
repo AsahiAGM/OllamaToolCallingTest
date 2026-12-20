@@ -4,8 +4,8 @@
 
 - **Document Version**: 1.8
 - **Logical Schema Version**: 1.8
-- **Physical Schema Version**: TBD
-- **Status**: Draft
+- **Physical Schema Version**: 0.1.0
+- **Status**: Beta
 - **Project**: OCA Learning Data Beta
 - **Previous Version**: 1.7
 - **Purpose**:

@@ -2,7 +2,7 @@
 # Dataset Design Specification
 
 - **Document Version:** 2.0
-- **Status:** Draft
+- **Status:** Beta
 - **Project:** OCA Learning Data Beta
 - **Scope:** D01〜D12の合意事項および実装要件
 - **Related Document:** OCA-Learning-Data-Schema.md
