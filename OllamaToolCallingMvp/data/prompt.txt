@@ -1,608 +1,272 @@
-# 作業依頼：ValidationReportの実装
+# OCA Implementation Request — Day 3
+## Critical Workspace Path Correction
 
-## 1. 作業目的
+The previous implementation attempt used incorrect relative paths.
 
-OCA Learning Data BetaのValidatorで共通利用するValidationReportを実装してください。
+This project has the following directory structure:
 
-ValidationReportは、各Validatorが検出した問題を統一形式で保持するためのデータ構造です。
+Workspace Root:
+`OllamaToolCallingTest/`
 
-今回の作業では、ValidationReportとValidationIssueの実装、および対応する単体テストを完成させます。
+Project Root:
+`OllamaToolCallingTest/OllamaToolCallingMvp/`
 
-今回提示するPythonコードを完成仕様とします。設計の再構築や独自の機能追加は不要です。
+All implementation paths MUST be relative to the Workspace Root and MUST include the `OllamaToolCallingMvp/` prefix.
 
-## 2. 変更対象
+### Exact target files
 
-以下の2ファイルだけを変更してください。
+1. `OllamaToolCallingMvp/learning_data/collection/id_generator.py`
+2. `OllamaToolCallingMvp/tests/test_id_generator.py`
 
-1. `OllamaToolCallingMvp/learning_data/validation/validation_report.py`
-2. `OllamaToolCallingMvp/tests/test_validation_report.py`
+### Mandatory restrictions
 
-両ファイルは現在空であることを前提としています。
+- Do not create files under `OllamaToolCallingTest/learning_data/`.
+- Do not create files under `OllamaToolCallingTest/tests/`.
+- Do not create another `id_generator.py` in the Workspace Root.
+- Do not modify any files outside `OllamaToolCallingMvp/`.
+- The parent directories of both target files already exist.
+- Do not attempt to create directories.
+- Do not change the working directory or guess alternative paths.
 
-## 3. 実装仕様
+### Required precondition checks
 
-### 3.1 ValidationSeverity
+Before implementation:
 
-検証結果の重要度を表すEnumです。
+1. Read the exact target paths listed above.
+2. Confirm that both target files exist.
+3. Confirm that the existing `id_generator.py` and `test_id_generator.py` are empty or inspect their existing content.
+4. If either target path cannot be accessed, stop and report the exact path and error.
+5. Do not create an alternative file in another directory.
 
-以下の3種類を定義してください。
+Continue with the previously specified UUIDv7 ID Generator implementation requirements only after these checks pass.
 
-- `CRITICAL = "Critical"`
-- `ERROR = "Error"`
-- `WARNING = "Warning"`
+## UUIDv7 ID Generator Implementation
 
-文字列値はDataset.md D09の分類と一致させてください。
+### 1. 依頼内容
 
-### 3.2 ValidationIssue
+OCA Learning Data BetaのDay 3作業として、UUIDv7形式のIDを生成する `IdGenerator` を実装してください。
 
-検出した問題を1件保持するdataclassです。
+本作業の目的は、Session IDおよびRecord IDを一貫した形式で生成するための基盤を構築することです。
 
-フィールド：
+実装対象は以下の2ファイルに限定します。
 
-| Field | Type | Required |
-|---|---|---|
-| severity | ValidationSeverity | Yes |
-| code | str | Yes |
-| message | str | Yes |
-| record_id | str \| None | No |
-| field | str \| None | No |
-| source_path | str \| None | No |
-| line_number | int \| None | No |
+- `learning_data/collection/id_generator.py`
+- `tests/test_id_generator.py`
 
-制約：
+既存のSchemaおよび関連ドキュメントとの整合性を維持してください。
 
-- severityはValidationSeverityでなければならない。
-- codeは空文字列を許可しない。
-- messageは空文字列を許可しない。
-- line_numberは指定された場合、1以上の整数でなければならない。
-- ValidationIssueは生成後に変更できないimmutable dataclassとする。
+---
 
-### 3.3 ValidationReport
+### 2. 事前条件
 
-1 Sessionの検証結果を保持するdataclassです。
+Python実行環境で `uuid.uuid7()` が利用可能であることを確認済みです。
 
-フィールド：
+したがって、以下の制約を守ってください。
 
-| Field | Type | Required |
-|---|---|---|
-| session_id | str | Yes |
-| validated_at | datetime | Yes |
-| validator_version | str | Yes |
-| schema_version | str | Yes |
-| issues | list[ValidationIssue] | No |
-
-初期値：
-
-- issuesは空リストとする。
-- validated_atは生成時点のUTC日時とする。
-
-制約：
-
-- session_id、validator_version、schema_versionは空文字列を許可しない。
-- validated_atはタイムゾーン情報を持つdatetimeでなければならない。
-- issuesの各要素はValidationIssueでなければならない。
-
-### 3.4 is_valid
-
-ValidationReportのプロパティとして実装してください。
-
-判定条件：
-
-- Criticalが1件以上ある場合はFalse。
-- Errorが1件以上ある場合はFalse。
-- Warningのみの場合はTrue。
-- issuesが空の場合はTrue。
-
-### 3.5 add_issue
-
-ValidationIssueを1件追加するメソッドです。
-
-引数：
-
-- issue: ValidationIssue
-
-ValidationIssue以外が渡された場合はTypeErrorを送出してください。
-
-### 3.6 to_dict
-
-ValidationReportをJSONシリアライズ可能な辞書へ変換するメソッドです。
-
-出力構造：
-
-```python
-{
-    "session_id": "...",
-    "validated_at": "...",
-    "validator_version": "...",
-    "schema_version": "...",
-    "is_valid": True,
-    "issues": [
-        {
-            "severity": "Warning",
-            "code": "...",
-            "message": "...",
-            "record_id": None,
-            "field": None,
-            "source_path": None,
-            "line_number": None
-        }
-    ]
-}
-```
-
-追加仕様：
-
-- validated_atはdatetime.isoformat()で文字列化する。
-- severityはEnumの文字列値に変換する。
-- NoneはJSONのnullに変換可能なPythonのNoneのままとする。
-- is_validはプロパティの判定結果を使用する。
-- issuesはリストとして出力する。
-
-## 4. 完成コード
-
-対象ファイル `OllamaToolCallingMvp/learning_data/validation/validation_report.py` の内容を以下で全文置換してください。
-
-```python
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
-from typing import Any
-
-
-class ValidationSeverity(str, Enum):
-    CRITICAL = "Critical"
-    ERROR = "Error"
-    WARNING = "Warning"
-
-
-@dataclass(frozen=True, slots=True)
-class ValidationIssue:
-    severity: ValidationSeverity
-    code: str
-    message: str
-    record_id: str | None = None
-    field: str | None = None
-    source_path: str | None = None
-    line_number: int | None = None
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.severity, ValidationSeverity):
-            raise TypeError("severity must be a ValidationSeverity.")
-
-        if not isinstance(self.code, str) or not self.code.strip():
-            raise ValueError("code must be a non-empty string.")
-
-        if not isinstance(self.message, str) or not self.message.strip():
-            raise ValueError("message must be a non-empty string.")
-
-        if self.line_number is not None:
-            if type(self.line_number) is not int or self.line_number < 1:
-                raise ValueError("line_number must be a positive integer.")
-
-
-@dataclass(slots=True)
-class ValidationReport:
-    session_id: str
-    validator_version: str
-    schema_version: str
-    validated_at: datetime = field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
-    issues: list[ValidationIssue] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.session_id, str) or not self.session_id.strip():
-            raise ValueError("session_id must be a non-empty string.")
-
-        if (
-            not isinstance(self.validator_version, str)
-            or not self.validator_version.strip()
-        ):
-            raise ValueError("validator_version must be a non-empty string.")
-
-        if (
-            not isinstance(self.schema_version, str)
-            or not self.schema_version.strip()
-        ):
-            raise ValueError("schema_version must be a non-empty string.")
-
-        if not isinstance(self.validated_at, datetime):
-            raise TypeError("validated_at must be a datetime.")
-
-        if (
-            self.validated_at.tzinfo is None
-            or self.validated_at.utcoffset() is None
-        ):
-            raise ValueError("validated_at must be timezone-aware.")
-
-        if not isinstance(self.issues, list):
-            raise TypeError("issues must be a list.")
-
-        if not all(isinstance(issue, ValidationIssue) for issue in self.issues):
-            raise TypeError("issues must contain only ValidationIssue objects.")
-
-    @property
-    def is_valid(self) -> bool:
-        return not any(
-            issue.severity in (
-                ValidationSeverity.CRITICAL,
-                ValidationSeverity.ERROR,
-            )
-            for issue in self.issues
-        )
-
-    def add_issue(self, issue: ValidationIssue) -> None:
-        if not isinstance(issue, ValidationIssue):
-            raise TypeError("issue must be a ValidationIssue.")
-
-        self.issues.append(issue)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "session_id": self.session_id,
-            "validated_at": self.validated_at.isoformat(),
-            "validator_version": self.validator_version,
-            "schema_version": self.schema_version,
-            "is_valid": self.is_valid,
-            "issues": [
-                {
-                    "severity": issue.severity.value,
-                    "code": issue.code,
-                    "message": issue.message,
-                    "record_id": issue.record_id,
-                    "field": issue.field,
-                    "source_path": issue.source_path,
-                    "line_number": issue.line_number,
-                }
-                for issue in self.issues
-            ],
-        }
-```
-
-## 5. 完成コード：単体テスト
-
-対象ファイル `OllamaToolCallingMvp/tests/test_validation_report.py` の内容を以下で全文置換してください。
-
-```python
-import unittest
-from datetime import datetime, timezone
-
-from learning_data.validation.validation_report import (
-    ValidationIssue,
-    ValidationReport,
-    ValidationSeverity,
-)
-
-
-class TestValidationIssue(unittest.TestCase):
-
-    def test_create_valid_issue(self):
-        issue = ValidationIssue(
-            severity=ValidationSeverity.WARNING,
-            code="TIMESTAMP_REVERSED",
-            message="Timestamp is earlier than the previous record.",
-            record_id="R02_00000000-0000-7000-8000-000000000001",
-            field="created_at",
-            source_path="data/raw/session.jsonl",
-            line_number=3,
-        )
-
-        self.assertEqual(issue.severity, ValidationSeverity.WARNING)
-        self.assertEqual(issue.code, "TIMESTAMP_REVERSED")
-        self.assertEqual(issue.line_number, 3)
-
-    def test_reject_invalid_severity(self):
-        with self.assertRaises(TypeError):
-            ValidationIssue(
-                severity="Warning",
-                code="TEST",
-                message="Test message",
-            )
-
-    def test_reject_empty_code(self):
-        with self.assertRaises(ValueError):
-            ValidationIssue(
-                severity=ValidationSeverity.ERROR,
-                code="",
-                message="Test message",
-            )
-
-    def test_reject_empty_message(self):
-        with self.assertRaises(ValueError):
-            ValidationIssue(
-                severity=ValidationSeverity.ERROR,
-                code="TEST",
-                message=" ",
-            )
-
-    def test_reject_invalid_line_number(self):
-        for value in (0, -1, True, 1.5):
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    ValidationIssue(
-                        severity=ValidationSeverity.ERROR,
-                        code="TEST",
-                        message="Test message",
-                        line_number=value,
-                    )
-
-    def test_issue_is_immutable(self):
-        issue = ValidationIssue(
-            severity=ValidationSeverity.WARNING,
-            code="TEST",
-            message="Test message",
-        )
-
-        with self.assertRaises(AttributeError):
-            issue.code = "CHANGED"
-
-
-class TestValidationReport(unittest.TestCase):
-
-    def setUp(self):
-        self.validated_at = datetime(
-            2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc
-        )
-
-    def create_report(self):
-        return ValidationReport(
-            session_id="00000000-0000-7000-8000-000000000001",
-            validator_version="1.0.0",
-            schema_version="1.0.0",
-            validated_at=self.validated_at,
-        )
-
-    def test_create_report(self):
-        report = self.create_report()
-
-        self.assertEqual(
-            report.session_id,
-            "00000000-0000-7000-8000-000000000001",
-        )
-        self.assertEqual(report.validated_at, self.validated_at)
-        self.assertEqual(report.issues, [])
-        self.assertTrue(report.is_valid)
-
-    def test_default_validated_at_is_timezone_aware(self):
-        report = ValidationReport(
-            session_id="00000000-0000-7000-8000-000000000001",
-            validator_version="1.0.0",
-            schema_version="1.0.0",
-        )
-
-        self.assertIsNotNone(report.validated_at.tzinfo)
-        self.assertIsNotNone(report.validated_at.utcoffset())
-
-    def test_reject_naive_datetime(self):
-        with self.assertRaises(ValueError):
-            ValidationReport(
-                session_id="session-1",
-                validator_version="1.0.0",
-                schema_version="1.0.0",
-                validated_at=datetime(2026, 12, 20, 12, 0, 0),
-            )
-
-    def test_reject_empty_required_strings(self):
-        for field_name in (
-            "session_id",
-            "validator_version",
-            "schema_version",
-        ):
-            kwargs = {
-                "session_id": "session-1",
-                "validator_version": "1.0.0",
-                "schema_version": "1.0.0",
-                "validated_at": self.validated_at,
-            }
-            kwargs[field_name] = ""
-
-            with self.subTest(field=field_name):
-                with self.assertRaises(ValueError):
-                    ValidationReport(**kwargs)
-
-    def test_warning_does_not_invalidate_report(self):
-        report = self.create_report()
-
-        report.add_issue(
-            ValidationIssue(
-                severity=ValidationSeverity.WARNING,
-                code="TIMESTAMP_REVERSED",
-                message="Timestamp reversal detected.",
-            )
-        )
-
-        self.assertTrue(report.is_valid)
-
-    def test_error_invalidates_report(self):
-        report = self.create_report()
-
-        report.add_issue(
-            ValidationIssue(
-                severity=ValidationSeverity.ERROR,
-                code="REFERENCE_NOT_FOUND",
-                message="Referenced record does not exist.",
-            )
-        )
-
-        self.assertFalse(report.is_valid)
-
-    def test_critical_invalidates_report(self):
-        report = self.create_report()
-
-        report.add_issue(
-            ValidationIssue(
-                severity=ValidationSeverity.CRITICAL,
-                code="INVALID_JSON",
-                message="JSON parsing failed.",
-            )
-        )
-
-        self.assertFalse(report.is_valid)
-
-    def test_add_issue_rejects_other_types(self):
-        report = self.create_report()
-
-        with self.assertRaises(TypeError):
-            report.add_issue("not an issue")
-
-    def test_to_dict(self):
-        report = self.create_report()
-
-        report.add_issue(
-            ValidationIssue(
-                severity=ValidationSeverity.WARNING,
-                code="TIMESTAMP_REVERSED",
-                message="Timestamp reversal detected.",
-                record_id="R02_00000000-0000-7000-8000-000000000001",
-                field="created_at",
-                source_path="data/raw/session.jsonl",
-                line_number=3,
-            )
-        )
-
-        result = report.to_dict()
-
-        self.assertEqual(result["session_id"], report.session_id)
-        self.assertEqual(
-            result["validated_at"],
-            self.validated_at.isoformat(),
-        )
-        self.assertEqual(result["validator_version"], "1.0.0")
-        self.assertEqual(result["schema_version"], "1.0.0")
-        self.assertTrue(result["is_valid"])
-        self.assertEqual(len(result["issues"]), 1)
-
-        issue = result["issues"][0]
-
-        self.assertEqual(issue["severity"], "Warning")
-        self.assertEqual(issue["code"], "TIMESTAMP_REVERSED")
-        self.assertEqual(issue["record_id"], "R02_00000000-0000-7000-8000-000000000001")
-        self.assertEqual(issue["field"], "created_at")
-        self.assertEqual(issue["source_path"], "data/raw/session.jsonl")
-        self.assertEqual(issue["line_number"], 3)
-
-    def test_to_dict_without_issues(self):
-        report = self.create_report()
-
-        result = report.to_dict()
-
-        self.assertTrue(result["is_valid"])
-        self.assertEqual(result["issues"], [])
-
-
-if __name__ == "__main__":
-    unittest.main()
-```
-
-## 6. 禁止事項
-
-- 上記2ファイル以外を変更しない。
-- 新しいPythonファイルを追加しない。
+- UUID生成にはPython標準ライブラリの `uuid.uuid7()` を使用する。
 - 外部パッケージを追加しない。
-- ValidationReportにファイル書き込み機能を追加しない。
-- JSON SchemaやDatasetの内容を変更しない。
-- Git操作を実行しない。
-- 提示したコードを独自判断で変更・省略・拡張しない。
+- UUIDv4など、UUIDv7以外の生成方式に置き換えない。
+- UUID文字列は小文字の16進数表記とする。
 
-## 7. 作業手順
+---
 
-1. 変更対象2ファイルを読み取る。
-2. 現在の内容が空であることを確認する。
-3. 提示したPythonコードで各ファイルを全文置換する。
-4. 置換後、両ファイルを先頭から末尾まで再読込する。
-5. 提示したコードと保存内容が一致することを確認する。
-6. 以下のコマンドでテストを実行する。
+### 3. 実装仕様
 
-```powershell
-python -m unittest discover -s tests -p "test_validation_report.py" -v
+#### 3.1 IdGeneratorクラス
+
+`learning_data/collection/id_generator.py` に `IdGenerator` クラスを実装してください。
+
+公開メソッドは次の2つとします。
+
+**A. generate_session_id()**
+
+```python
+generate_session_id() -> str
 ```
 
-7. テスト結果を報告する。
+仕様：
 
-## 8. 完了条件
+- UUIDv7を生成する。
+- UUID文字列を返す。
+- 返却形式は標準的なハイフン区切りのUUID文字列とする。
+- UUIDのVersionは7でなければならない。
+- UUIDのVariantはRFC 4122互換（RFC 9562で定義されるRFC variant）でなければならない。
 
-- ValidationSeverityが定義どおり実装されている。
-- ValidationIssueがimmutable dataclassとして実装されている。
-- ValidationReportが定義どおり実装されている。
-- Critical / Error / Warningの判定が仕様どおりである。
-- to_dictの出力が定義どおりである。
-- 指定した単体テストがすべて成功する。
-- 変更対象外のファイルに変更がない。
+生成例：
 
-## 9. 完了報告
+```text
+019b1234-5678-7abc-8def-0123456789ab
+```
 
-以下を報告してください。
+**B. generate_record_id(record_type: str)**
 
-1. 変更したファイル。
-2. 各ファイルの再読込・内容一致確認結果。
-3. テスト実行コマンド。
-4. 成功・失敗したテスト件数。
-5. 未実施の確認事項。
-6. 変更対象外ファイルへの変更の有無。
+```python
+generate_record_id(record_type: str) -> str
+```
 
-テスト未実施の場合は成功したと報告しないでください。
+仕様：
 
-Git CommitおよびPushは実行しないでください。
+- UUIDv7を生成する。
+- Record TypeのPrefixとUUIDv7を結合した文字列を返す。
+- 許可するRecord Typeは次の5種類のみとする。
 
-# 追加作業指示：ValidationReport実装の確認と完了
+```text
+R00
+R01
+R02
+R03
+R04
+```
 
-## 1. 目的
+生成形式：
 
-直前の作業で、テスト実行時に利用できない `run_command` Toolを呼び出してエラーが発生しました。
+```text
+{record_type}_{uuid7}
+```
 
-現在のTool Registryにはコマンド実行Toolが存在しません。
+生成例：
 
-このため、今回の作業ではPythonコマンドを実行してはいけません。
+```text
+R00_019b1234-5678-7abc-8def-0123456789ab
+```
 
-## 2. 現在の作業状態を確認
+入力検証：
 
-以下の2ファイルを読み取ってください。
+- `record_type` が文字列以外の場合は `TypeError` を送出する。
+- `record_type` が許可された5種類に含まれない場合は `ValueError` を送出する。
+- 空文字列、大小文字違い、余分な空白を含む値などを自動補正して受け入れない。
+- 入力値を暗黙的に変換しない。
 
-- `OllamaToolCallingMvp/learning_data/validation/validation_report.py`
-- `OllamaToolCallingMvp/tests/test_validation_report.py`
+---
 
-直前の依頼で提示した完成コードと比較し、実装状態を確認してください。
+### 4. UUID形式の整合性
 
-### 判定
+生成されるUUID部分は、既存のSchemaで定義されているUUIDv7形式と一致させてください。
 
-1. すでに完成コードと一致している場合は、再編集しないでください。
-2. ファイルが未編集の場合は、直前の依頼で提示した完成コードを全文反映してください。
-3. 一部だけ反映されている場合は、不足部分だけを修正してください。
-4. 提示した完成コードと異なる独自実装が存在する場合は、独自判断で変更せず、その相違点を報告してください。
+UUIDv7の検証条件：
 
-## 3. 保存内容の確認
+- 8-4-4-4-12のハイフン区切り形式
+- 16進数は小文字
+- Version nibbleは `7`
+- Variant nibbleは `8`、`9`、`a`、`b` のいずれか
 
-編集が必要だった場合は、編集後に両ファイルを再読込してください。
+Record IDについては、既存Schemaの次の形式と一致する必要があります。
 
-以下を確認してください。
+```text
+^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+```
 
-- 提示したコードとの一致
-- 必須クラス・メソッドの存在
-- import文の存在
-- テストケースの欠落がないこと
+Session IDについては、UUID部分のみの形式としてください。
 
-利用可能な `read_file_lines` および `git_diff` Toolを使用してください。
+---
 
-## 4. 禁止事項
+### 5. テスト仕様
 
-- `run_command` を呼び出さない。
-- PowerShellやPythonのコマンドを実行しようとしない。
-- 利用できないToolを推測して呼び出さない。
-- エラー後に同じ操作を繰り返さない。
-- 対象外ファイルを変更しない。
-- Git Commit / Pushを実行しない。
+`tests/test_id_generator.py` に `unittest` を使用したテストを実装してください。
 
-## 5. 完了報告
+最低限、次のテストケースを含めてください。
 
-以下を報告してください。
+#### 5.1 Session ID
 
-1. 2ファイルの現在の実装状態。
-2. 完成コードとの一致状況。
-3. 実施した編集内容。
-4. 再読込による確認結果。
-5. git_diffによる変更確認結果。
-6. Pythonテストは実行していないこと。
+1. `generate_session_id()` が文字列を返すこと。
+2. UUID形式が正しいこと。
+3. UUID Versionが7であること。
+4. UUID VariantがRFC互換であること。
+5. 複数回生成したIDが重複しないこと。
 
-PythonテストはユーザーがローカルPowerShellから実行します。
+#### 5.2 Record ID
 
-テストを実行できないことを理由に、同じ操作を再試行しないでください。
+1. R00のRecord IDを生成できること。
+2. R01のRecord IDを生成できること。
+3. R02のRecord IDを生成できること。
+4. R03のRecord IDを生成できること。
+5. R04のRecord IDを生成できること。
+6. 生成結果が既存SchemaのRecord ID形式と一致すること。
+7. UUID部分のVersionが7であること。
+8. UUID部分のVariantがRFC互換であること。
+9. 複数回生成したRecord IDが重複しないこと。
+
+#### 5.3 入力検証
+
+以下の入力について、期待する例外が発生することを確認してください。
+
+| 入力 | 期待する例外 |
+|---|---|
+| `None` | TypeError |
+| 整数 | TypeError |
+| リスト | TypeError |
+| 空文字列 | ValueError |
+| `R05` | ValueError |
+| `r00` | ValueError |
+| `R00 ` | ValueError |
+| ` R00` | ValueError |
+| 任意の未知文字列 | ValueError |
+
+テストは実装の内部構造ではなく、公開メソッドの振る舞いを検証してください。
+
+重複検証は複数回の生成結果を比較する方法で実装してください。UUIDの一意性を数学的に証明するテストにしないでください。
+
+---
+
+### 6. 実装上の制約
+
+以下を厳守してください。
+
+- 指定された2ファイル以外を変更しない。
+- `record_factory.py` は変更しない。
+- `data_collector.py` は変更しない。
+- JSON Schemaは変更しない。
+- Schema Registryは変更しない。
+- 既存のRecord構造やフィールド定義を変更しない。
+- 新しい依存パッケージを追加しない。
+- 不要な抽象化や将来機能を追加しない。
+- 今回の目的に必要のないクラスやモジュールを追加しない。
+
+既存ファイルに実装が存在する場合は、内容を確認してから作業してください。既存の実装を無条件に削除・置換しないでください。
+
+---
+
+### 7. 完了条件
+
+次の条件をすべて満たした場合に、本作業を完了とします。
+
+1. `IdGenerator` クラスが指定された仕様で実装されている。
+2. Session IDがUUIDv7形式で生成される。
+3. Record IDが指定されたPrefixとUUIDv7の形式で生成される。
+4. 不正なRecord Typeに対して適切な例外が発生する。
+5. 指定されたテストケースが実装されている。
+6. 既存SchemaのID形式と整合している。
+7. 指定外のファイルが変更されていない。
+
+---
+
+### 8. 作業手順
+
+次の順序で作業してください。
+
+1. 対象ファイルと関連するSchemaを読み込み、現在の状態を確認する。
+2. 既存実装がある場合は、その内容と今回の仕様との差分を確認する。
+3. `IdGenerator` を実装する。
+4. `unittest` テストを実装する。
+5. 実装したファイルを再読込し、仕様との整合性を確認する。
+6. 変更したファイルと実装内容を報告する。
+7. テストを実行できない場合は、その理由を明記する。
+
+---
+
+### 9. 作業報告
+
+作業終了時には、次の項目を報告してください。
+
+- 実装したクラスと公開メソッド
+- 実装した入力検証
+- 実装したテストケース
+- 変更したファイル一覧
+- 仕様との整合性についての確認結果
+- 未対応事項または確認できなかった事項
+
+テストを実行していない場合、テスト成功と報告してはいけません。
+
+Git commit、pushなどのGit操作は実行しないでください。
+
+**今回の作業範囲はUUIDv7 ID Generatorの実装とテストコード作成までです。Record FactoryやData Collectorとの統合は次の作業として扱ってください。**
