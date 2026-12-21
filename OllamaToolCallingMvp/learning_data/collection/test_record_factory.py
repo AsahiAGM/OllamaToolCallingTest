@@ -15,7 +15,6 @@ Tests the following 11 scenarios:
 """
 
 import unittest
-from typing import Any
 
 from .record_factory import RecordFactory
 from .id_generator import IdGenerator
@@ -288,7 +287,7 @@ class TestRecordFactory(unittest.TestCase):
             )
 
     def test_invalid_record_type_string_raises_value_error(self) -> None:
-        """Test that non-string record type raises ValueError."""
+        """Test that non-string record type raises TypeError."""
         with self.assertRaises(TypeError):
             self.factory.create_record(
                 record_type=12345,  # Invalid type
