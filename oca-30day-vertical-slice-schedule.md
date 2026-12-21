@@ -40,6 +40,8 @@
 Day1:完了
 Day2:完了
 Day3:完了
+Day4:完了
+Day5:完了
 
 勉強の軸: JSON Schemaの書き方、UUIDv7、Pythonのファイル追記と例外処理。
 
