@@ -20,7 +20,7 @@ class IdGenerator:
             Example:
                 "019b1234-5678-7abc-8def-0123456789ab"
         """
-        return uuid7()
+        return str(uuid7())
 
     def generate_record_id(self, record_type: str) -> str:
         """Generate a UUIDv7 record ID with prefix.

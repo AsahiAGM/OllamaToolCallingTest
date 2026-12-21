@@ -8,7 +8,7 @@ class TestIdGenerator(unittest.TestCase):
 
     def setUp(self) -> None:
         """各テストの前段で IdGenerator インスタンスを作成します。"""
-        from id_generator import IdGenerator
+        from learning_data.collection.id_generator import IdGenerator
         self.generator = IdGenerator()
 
     # ============================
