@@ -1,272 +1,194 @@
-# OCA Implementation Request — Day 3
-## Critical Workspace Path Correction
+# 作業依頼：RecordFactoryの実装
 
-The previous implementation attempt used incorrect relative paths.
+## 1. 作業目的
 
-This project has the following directory structure:
+`learning_data/collection/record_factory.py` に `RecordFactory` クラスを実装してください。
 
-Workspace Root:
-`OllamaToolCallingTest/`
+本クラスの責務は、`IdGenerator`を利用してRecord IDを発行し、共通メタデータとレコード固有データを組み合わせて、R00〜R04のRaw Data Recordを生成することです。
 
-Project Root:
-`OllamaToolCallingTest/OllamaToolCallingMvp/`
+生成したレコードは、後続の`DataCollector`に渡すことを想定しています。
 
-All implementation paths MUST be relative to the Workspace Root and MUST include the `OllamaToolCallingMvp/` prefix.
+今回はRecordFactoryの実装に限定し、JSONL保存やSchema検証などの機能は実装しないでください。
 
-### Exact target files
+## 2. 参照する既存ファイル
 
-1. `OllamaToolCallingMvp/learning_data/collection/id_generator.py`
-2. `OllamaToolCallingMvp/tests/test_id_generator.py`
+以下を作業前に読み取ってください。
 
-### Mandatory restrictions
+### 実装対象
 
-- Do not create files under `OllamaToolCallingTest/learning_data/`.
-- Do not create files under `OllamaToolCallingTest/tests/`.
-- Do not create another `id_generator.py` in the Workspace Root.
-- Do not modify any files outside `OllamaToolCallingMvp/`.
-- The parent directories of both target files already exist.
-- Do not attempt to create directories.
-- Do not change the working directory or guess alternative paths.
+- `OllamaToolCallingMvp/learning_data/collection/record_factory.py`
+- `OllamaToolCallingMvp/tests/test_record_factory.py`
 
-### Required precondition checks
+### 既存実装・仕様の確認対象
 
-Before implementation:
+- `OllamaToolCallingMvp/learning_data/collection/id_generator.py`
+- `OllamaToolCallingMvp/learning_data/collection/data_collector.py`
+- `OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
 
-1. Read the exact target paths listed above.
-2. Confirm that both target files exist.
-3. Confirm that the existing `id_generator.py` and `test_id_generator.py` are empty or inspect their existing content.
-4. If either target path cannot be accessed, stop and report the exact path and error.
-5. Do not create an alternative file in another directory.
+ルートディレクトリの`Dataset.md`および`OCA-Learning-Data-Schema.md`は、ChatGPT側で必要な仕様を抽出済みです。これらを独自に読み直して設計を再解釈する必要はありません。
 
-Continue with the previously specified UUIDv7 ID Generator implementation requirements only after these checks pass.
+## 3. 実装仕様
 
-## UUIDv7 ID Generator Implementation
+### 3.1 RecordFactoryのインターフェース
 
-### 1. 依頼内容
-
-OCA Learning Data BetaのDay 3作業として、UUIDv7形式のIDを生成する `IdGenerator` を実装してください。
-
-本作業の目的は、Session IDおよびRecord IDを一貫した形式で生成するための基盤を構築することです。
-
-実装対象は以下の2ファイルに限定します。
-
-- `learning_data/collection/id_generator.py`
-- `tests/test_id_generator.py`
-
-既存のSchemaおよび関連ドキュメントとの整合性を維持してください。
-
----
-
-### 2. 事前条件
-
-Python実行環境で `uuid.uuid7()` が利用可能であることを確認済みです。
-
-したがって、以下の制約を守ってください。
-
-- UUID生成にはPython標準ライブラリの `uuid.uuid7()` を使用する。
-- 外部パッケージを追加しない。
-- UUIDv4など、UUIDv7以外の生成方式に置き換えない。
-- UUID文字列は小文字の16進数表記とする。
-
----
-
-### 3. 実装仕様
-
-#### 3.1 IdGeneratorクラス
-
-`learning_data/collection/id_generator.py` に `IdGenerator` クラスを実装してください。
-
-公開メソッドは次の2つとします。
-
-**A. generate_session_id()**
+以下のインターフェースで実装してください。
 
 ```python
-generate_session_id() -> str
+class RecordFactory:
+    def __init__(
+        self,
+        id_generator: IdGenerator,
+        *,
+        oca_version: str,
+        collector_version: str,
+        environment: dict[str, Any],
+    ):
+        ...
+
+    def create_record(
+        self,
+        record_type: str,
+        session_id: str,
+        record_data: dict[str, Any],
+        correction_of_record_id: str | None = None,
+    ) -> dict[str, Any]:
+        ...
 ```
 
-仕様：
+必要な型は適切にimportしてください。
 
-- UUIDv7を生成する。
-- UUID文字列を返す。
-- 返却形式は標準的なハイフン区切りのUUID文字列とする。
-- UUIDのVersionは7でなければならない。
-- UUIDのVariantはRFC 4122互換（RFC 9562で定義されるRFC variant）でなければならない。
+### 3.2 共通項目
 
-生成例：
+生成するレコードには、以下の共通項目を必ず含めてください。
 
-```text
-019b1234-5678-7abc-8def-0123456789ab
-```
-
-**B. generate_record_id(record_type: str)**
-
-```python
-generate_record_id(record_type: str) -> str
-```
-
-仕様：
-
-- UUIDv7を生成する。
-- Record TypeのPrefixとUUIDv7を結合した文字列を返す。
-- 許可するRecord Typeは次の5種類のみとする。
-
-```text
-R00
-R01
-R02
-R03
-R04
-```
-
-生成形式：
-
-```text
-{record_type}_{uuid7}
-```
-
-生成例：
-
-```text
-R00_019b1234-5678-7abc-8def-0123456789ab
-```
-
-入力検証：
-
-- `record_type` が文字列以外の場合は `TypeError` を送出する。
-- `record_type` が許可された5種類に含まれない場合は `ValueError` を送出する。
-- 空文字列、大小文字違い、余分な空白を含む値などを自動補正して受け入れない。
-- 入力値を暗黙的に変換しない。
-
----
-
-### 4. UUID形式の整合性
-
-生成されるUUID部分は、既存のSchemaで定義されているUUIDv7形式と一致させてください。
-
-UUIDv7の検証条件：
-
-- 8-4-4-4-12のハイフン区切り形式
-- 16進数は小文字
-- Version nibbleは `7`
-- Variant nibbleは `8`、`9`、`a`、`b` のいずれか
-
-Record IDについては、既存Schemaの次の形式と一致する必要があります。
-
-```text
-^R0[01234]_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
-```
-
-Session IDについては、UUID部分のみの形式としてください。
-
----
-
-### 5. テスト仕様
-
-`tests/test_id_generator.py` に `unittest` を使用したテストを実装してください。
-
-最低限、次のテストケースを含めてください。
-
-#### 5.1 Session ID
-
-1. `generate_session_id()` が文字列を返すこと。
-2. UUID形式が正しいこと。
-3. UUID Versionが7であること。
-4. UUID VariantがRFC互換であること。
-5. 複数回生成したIDが重複しないこと。
-
-#### 5.2 Record ID
-
-1. R00のRecord IDを生成できること。
-2. R01のRecord IDを生成できること。
-3. R02のRecord IDを生成できること。
-4. R03のRecord IDを生成できること。
-5. R04のRecord IDを生成できること。
-6. 生成結果が既存SchemaのRecord ID形式と一致すること。
-7. UUID部分のVersionが7であること。
-8. UUID部分のVariantがRFC互換であること。
-9. 複数回生成したRecord IDが重複しないこと。
-
-#### 5.3 入力検証
-
-以下の入力について、期待する例外が発生することを確認してください。
-
-| 入力 | 期待する例外 |
+| 項目 | 値 |
 |---|---|
-| `None` | TypeError |
-| 整数 | TypeError |
-| リスト | TypeError |
-| 空文字列 | ValueError |
-| `R05` | ValueError |
-| `r00` | ValueError |
-| `R00 ` | ValueError |
-| ` R00` | ValueError |
-| 任意の未知文字列 | ValueError |
+| `record_id` | IdGeneratorで生成したRecord ID |
+| `session_id` | 引数で受け取ったSession ID |
+| `correction_of_record_id` | 引数で受け取った値。通常レコードではNone |
+| `logical_schema_version` | `"1.8"` |
+| `physical_schema_version` | `"1.0.0"` |
+| `oca_version` | コンストラクタで受け取った値 |
+| `collector_version` | コンストラクタで受け取った値 |
+| `environment` | コンストラクタで受け取った値 |
 
-テストは実装の内部構造ではなく、公開メソッドの振る舞いを検証してください。
+Logical Schema VersionとPhysical Schema Versionは、現在のSchema定義に合わせてください。
 
-重複検証は複数回の生成結果を比較する方法で実装してください。UUIDの一意性を数学的に証明するテストにしないでください。
+### 3.3 レコード固有項目
 
----
+`record_data`には、対象レコード固有の項目を渡します。
 
-### 6. 実装上の制約
+以下のように共通項目と固有項目を統合してください。
 
-以下を厳守してください。
+```python
+record = {
+    # 共通項目
+    ...
+    # レコード固有項目
+    ...
+}
+```
 
-- 指定された2ファイル以外を変更しない。
-- `record_factory.py` は変更しない。
-- `data_collector.py` は変更しない。
-- JSON Schemaは変更しない。
-- Schema Registryは変更しない。
-- 既存のRecord構造やフィールド定義を変更しない。
-- 新しい依存パッケージを追加しない。
-- 不要な抽象化や将来機能を追加しない。
-- 今回の目的に必要のないクラスやモジュールを追加しない。
+R00〜R04の固有項目をRecordFactory内で自動生成する必要はありません。
 
-既存ファイルに実装が存在する場合は、内容を確認してから作業してください。既存の実装を無条件に削除・置換しないでください。
+各レコードの固有項目は呼び出し側から渡されるものとします。
 
----
+### 3.4 ID生成
 
-### 7. 完了条件
+`record_type`に応じて、`IdGenerator.generate_record_id()`を呼び出してください。
 
-次の条件をすべて満たした場合に、本作業を完了とします。
+対応するRecord Typeは以下です。
 
-1. `IdGenerator` クラスが指定された仕様で実装されている。
-2. Session IDがUUIDv7形式で生成される。
-3. Record IDが指定されたPrefixとUUIDv7の形式で生成される。
-4. 不正なRecord Typeに対して適切な例外が発生する。
-5. 指定されたテストケースが実装されている。
-6. 既存SchemaのID形式と整合している。
-7. 指定外のファイルが変更されていない。
+- R00
+- R01
+- R02
+- R03
+- R04
 
----
+Record IDの生成処理をRecordFactory内に重複実装しないでください。
 
-### 8. 作業手順
+Session IDは呼び出し側から受け取ります。RecordFactory自身でSession IDを新規発行しないでください。
 
-次の順序で作業してください。
+### 3.5 入力検証
 
-1. 対象ファイルと関連するSchemaを読み込み、現在の状態を確認する。
-2. 既存実装がある場合は、その内容と今回の仕様との差分を確認する。
-3. `IdGenerator` を実装する。
-4. `unittest` テストを実装する。
-5. 実装したファイルを再読込し、仕様との整合性を確認する。
-6. 変更したファイルと実装内容を報告する。
-7. テストを実行できない場合は、その理由を明記する。
+最低限、以下を確認してください。
 
----
+- `session_id`は文字列であること。
+- `record_data`は辞書であること。
+- `record_data`に共通項目のキーが含まれていないこと。
 
-### 9. 作業報告
+共通項目のキーが`record_data`に含まれていた場合、呼び出し側が共通項目を上書きできてしまいます。そのため、`ValueError`を送出してください。
 
-作業終了時には、次の項目を報告してください。
+型が不正な場合は`TypeError`を送出してください。
 
-- 実装したクラスと公開メソッド
-- 実装した入力検証
-- 実装したテストケース
-- 変更したファイル一覧
-- 仕様との整合性についての確認結果
-- 未対応事項または確認できなかった事項
+`record_type`の値検証は、既存の`IdGenerator`の責務を利用してください。Record Typeの許可リストをRecordFactory内に重複定義しないでください。
 
-テストを実行していない場合、テスト成功と報告してはいけません。
+JSON Schemaの全項目検証や、ID参照先の存在確認などは実装しないでください。
 
-Git commit、pushなどのGit操作は実行しないでください。
+## 4. 変更対象ファイル
 
-**今回の作業範囲はUUIDv7 ID Generatorの実装とテストコード作成までです。Record FactoryやData Collectorとの統合は次の作業として扱ってください。**
+変更してよいファイルは次の2つだけです。
+
+- `OllamaToolCallingMvp/learning_data/collection/record_factory.py`
+- `OllamaToolCallingMvp/tests/test_record_factory.py`
+
+既存の`id_generator.py`および`data_collector.py`は変更しないでください。
+
+## 5. テスト仕様
+
+`test_record_factory.py`に、最低限以下のテストを作成してください。
+
+1. R00〜R04それぞれのRecord IDを生成できること。
+2. Record IDが対応するPrefixを持つこと。
+3. Session IDが指定した値になること。
+4. 共通メタデータがすべて生成結果に含まれること。
+5. `record_data`の固有項目が生成結果に含まれること。
+6. `correction_of_record_id`を指定した場合、指定値が反映されること。
+7. `correction_of_record_id`を省略した場合、Noneになること。
+8. `record_data`がdict以外の場合、TypeErrorになること。
+9. `session_id`がstr以外の場合、TypeErrorになること。
+10. `record_data`に共通項目が含まれている場合、ValueErrorになること。
+11. 不正なRecord Typeの場合、既存IdGeneratorの例外が伝播すること。
+
+テストでは、必要に応じてモックを使用して構いません。
+
+既存の`test_id_generator.py`は変更しないでください。
+
+## 6. 禁止事項・制約
+
+- 指定された2ファイル以外を変更しないでください。
+- 既存クラスの責務を変更しないでください。
+- JSON Schema Validatorを実装しないでください。
+- DataCollectorによるJSONL保存処理を実装しないでください。
+- Session管理やLifecycle管理を実装しないでください。
+- 不要なパッケージを追加しないでください。
+- Git操作を実行しないでください。
+- テストを実行しないでください。
+- 仕様にない機能を独自判断で追加しないでください。
+
+## 7. 作業手順
+
+以下の順序で作業してください。
+
+1. 指定された参照ファイルを読み取る。
+2. 既存のIdGeneratorのインターフェースを確認する。
+3. RecordFactoryの実装を行う。
+4. `test_record_factory.py`に指定されたテストを作成する。
+5. 編集した2ファイルをそれぞれ再読込する。
+6. 実装内容が本プロンプトの仕様に一致しているか確認する。
+7. 実施した作業と未実施の検証を区別して報告する。
+
+## 8. 完了条件・報告形式
+
+以下を報告してください。
+
+- 実装したクラスとメソッド
+- RecordFactoryの処理概要
+- 入力検証の内容
+- 作成したテスト項目
+- 再読込による確認結果
+- 変更したファイル
+- 未実施の検証
+- 仕様上の未確認事項
+
+テストは実行しないでください。テストの実行結果を推測して報告してはいけません。
