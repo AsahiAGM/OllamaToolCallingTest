@@ -27,7 +27,10 @@ TOOL_REGISTRY = {
                     "type": "string",
                     "minLength": 1,
                     "description": (
-                        "Relative path from the workspace root."
+                        "Path relative to the Workspace Root "
+                        "(the OllamaToolCallingMvp directory). "
+                        "Do not include the OllamaToolCallingMvp/ prefix. "
+                        "Do not use absolute paths or '..'."
                     )
                 },
                 "content": {
@@ -82,7 +85,10 @@ TOOL_REGISTRY = {
             "properties": {
                 "file_path": {
                     "type": "string",
-                    "description": "Relative path from the workspace root."
+                    "description":("Path relative to the Workspace Root "
+                    "(the OllamaToolCallingMvp directory). "
+                    "Do not include the OllamaToolCallingMvp/ prefix. "
+                    "Do not use absolute paths or '..'.")
                 },
                 "start_line": {
                     "type": "integer",
@@ -120,7 +126,10 @@ TOOL_REGISTRY = {
             "properties": {
                 "file_path": {
                     "type": "string",
-                    "description": "Relative path from the workspace root."
+                    "description":("Path relative to the Workspace Root "
+                    "(the OllamaToolCallingMvp directory). "
+                    "Do not include the OllamaToolCallingMvp/ prefix. "
+                    "Do not use absolute paths or '..'.")
                 },
                 "insert_line": {
                     "type": "integer",
@@ -162,7 +171,10 @@ TOOL_REGISTRY = {
             "properties": {
                 "file_path": {
                     "type": "string",
-                    "description": "Relative path from the workspace root."
+                    "description":("Path relative to the Workspace Root "
+                    "(the OllamaToolCallingMvp directory). "
+                    "Do not include the OllamaToolCallingMvp/ prefix. "
+                    "Do not use absolute paths or '..'.")
                 },
                 "start_line": {
                     "type": "integer",
@@ -203,7 +215,10 @@ TOOL_REGISTRY = {
             "properties": {
                 "file_path": {
                     "type": "string",
-                    "description": "Relative path from the workspace root."
+                    "description":("Path relative to the Workspace Root "
+                    "(the OllamaToolCallingMvp directory). "
+                    "Do not include the OllamaToolCallingMvp/ prefix. "
+                    "Do not use absolute paths or '..'.")
                 },
                 "start_line": {
                     "type": "integer",
@@ -263,9 +278,11 @@ TOOL_REGISTRY = {
                         "type": "string"
                     },
                     "minItems": 1,
-                    "description": (
-                        "Relative file or directory paths "
-                        "from the workspace root."
+                    "description":(
+                        "Path relative to the Workspace Root "
+                        "(the OllamaToolCallingMvp directory). "
+                        "Do not include the OllamaToolCallingMvp/ prefix. "
+                        "Do not use absolute paths or '..'."
                     )
                 }
             },

@@ -7,6 +7,8 @@ from tools.registry import get_tool_definitions
 from tools.tool_loop import run_tool_call_loop
 from tools.request_reader import read_request
 
+from pathlib import Path
+
 
 URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3.5:9b"
@@ -51,6 +53,14 @@ def send_chat_request(messages, tools):
 
 
 def main():
+    from tools.file_reader import get_workspace_root
+
+    workspace_root = get_workspace_root()
+
+    print("=== Workspace Information ===")
+    print(f"Current Directory: {Path.cwd().resolve()}")
+    print(f"Workspace Root: {workspace_root}")
+
     messages = [
         {
             "role": "user",

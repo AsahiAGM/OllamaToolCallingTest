@@ -17,14 +17,10 @@ def get_workspace_root() -> Path:
 
         return root
 
-    current = Path.cwd().resolve()
-
-    for candidate in (current, *current.parents):
-        if (candidate / ".git").exists():
-            return candidate
-
-    raise RuntimeError("Git repository root was not found.")
-
+    # file_reader.py:
+    # OllamaToolCallingMvp/tools/file_reader.py
+    # その2階層上を Workspace Root とする
+    return Path(__file__).resolve().parent.parent
 
 def resolve_workspace_file(file_path: str) -> Path:
     if not isinstance(file_path, str) or not file_path.strip():

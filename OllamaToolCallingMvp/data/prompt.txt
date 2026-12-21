@@ -1,143 +1,521 @@
-# Day6：Test 08の検証内容置換 — 複数RecordのJSONL改行検証
+# Day7：R00〜R04のダミーSession保存・読み戻し統合テスト作成
 
 ## 1. 作業目的
 
-`OllamaToolCallingMvp/tests/test_data_collector.py` のTest 08を、指定する実装内容に置き換えてください。
+既存の以下3クラスを組み合わせ、R00〜R04の5件のRecordからなるダミーSessionをJSONL形式で保存し、読み戻せることを確認する統合テストを1つ作成してください。
 
-今回の目的は、複数RecordをJSONL形式で保存した際に、各Recordが個別にLFで終了し、CRLFが混入せず、保存内容・順序・行数が正しいことを検証することです。
+使用する既存クラス：
 
-既存のTest 08には複数Recordの保存、LF数、JSONL行数、読み戻し内容・順序の検証があります。
+- `learning_data.collection.id_generator.IdGenerator`
+- `learning_data.collection.record_factory.RecordFactory`
+- `learning_data.collection.data_collector.DataCollector`
 
-ただし、各行の末尾LFとCRLFの不在を個別に検証していません。
+今回の作業は統合テストの新規作成のみです。
 
-そのため、既存Test 08を以下の完成コードに置き換えてください。
+既存クラスの実装変更、Schema変更、既存テスト変更は行わないでください。
 
-## 2. 作業対象
+## 2. 作業環境
 
-変更対象：
+Workspace Root：
 
-- `OllamaToolCallingMvp/tests/test_data_collector.py`
+`C:\Users\Asahi\Development\OllamaToolCallingTest`
+
+Project Root：
+
+`C:\Users\Asahi\Development\OllamaToolCallingTest\OllamaToolCallingMvp`
+
+以下のパスはすべてProject Rootを基準とします。
+
+新規作成対象：
+
+`tests/test_session_collection_integration.py`
 
 参照対象：
 
-- `OllamaToolCallingMvp/learning_data/collection/data_collector.py`
+- `learning_data/collection/id_generator.py`
+- `learning_data/collection/record_factory.py`
+- `learning_data/collection/data_collector.py`
+- `tests/test_record_factory.py`
+- `tests/test_data_collector.py`
 
-`data_collector.py`は実装確認のみとし、変更しないでください。
+## 3. 作業前の確認
 
-## 3. Test 08の置換コード
+上記の参照対象ファイルを読み込んでください。
 
-既存の`test_08_newline_after_each_record`を、以下のコードに置き換えてください。
+特に以下の実装を確認してください。
+
+- `IdGenerator.generate_session_id()`
+- `RecordFactory.__init__()`
+- `RecordFactory.create_record()`
+- `DataCollector.__init__()`
+- `DataCollector.append_record()`
+
+import文とテストクラスの構造については、既存の`test_record_factory.py`および`test_data_collector.py`に合わせてください。
+
+次のimport形式を使用します。
 
 ```python
-def test_08_newline_after_each_record(self):
-    """Test 08：各 Record 末尾の改行（複数 Record 検証）
-
-    複数件の Record を追記し、以下を確認する。
-    - 各 Record の末尾が LF で終了していること
-    - CRLF が混入していないこと
-    - LF の個数が Record 数と一致すること
-    - JSONL 行数が Record 数と一致すること
-    - JSON として読み戻した内容・順序が元の Record と一致すること
-    """
-    with tempfile.TemporaryDirectory() as temp_dir:
-        output_path = Path(temp_dir) / "records.jsonl"
-
-        collector = DataCollector(str(output_path))
-
-        # 最低 3 件の異なる Record を用意
-        records = [
-            {"record_id": "R00_test_001", "message": "first"},
-            {"record_id": "R00_test_002", "message": "second"},
-            {"record_id": "R00_test_003", "message": "third"},
-        ]
-
-        # 各 Record を順番に保存
-        for record in records:
-            collector.append_record(record)
-
-        # バイナリデータで読み込み
-        with output_path.open("rb") as file:
-            raw_content = file.read()
-
-        # A. ファイルが空ではないこと
-        self.assertTrue(raw_content)
-
-        # B. ファイル末尾が LF で終了していること
-        self.assertTrue(raw_content.endswith(b"\n"))
-
-        # C. CRLF が一切混入していないこと
-        self.assertNotIn(b"\r\n", raw_content)
-
-        # D. ファイル全体の LF 数が保存 Record 数と一致すること
-        self.assertEqual(raw_content.count(b"\n"), len(records))
-
-        # E. 各行が個別に LF で終了し、CRLF ではないこと
-        raw_lines = raw_content.splitlines(keepends=True)
-
-        self.assertEqual(len(raw_lines), len(records))
-
-        for line in raw_lines:
-            self.assertTrue(line.endswith(b"\n"))
-            self.assertFalse(line.endswith(b"\r\n"))
-
-        # F. JSONL 行数を検証
-        with output_path.open(encoding="utf-8") as file:
-            text_content = file.read()
-
-        lines = text_content.splitlines()
-
-        self.assertEqual(len(lines), len(records))
-
-        # G. 各行を JSON として解析
-        parsed_records = [json.loads(line) for line in lines]
-
-        # H. 読み戻し内容と保存順序が一致すること
-        self.assertEqual(parsed_records, records)
+from learning_data.collection.id_generator import IdGenerator
+from learning_data.collection.record_factory import RecordFactory
+from learning_data.collection.data_collector import DataCollector
 ```
 
-## 4. 実装上の制約
+新規作成対象の`tests/test_session_collection_integration.py`がすでに存在する場合は、上書きせずに停止して報告してください。
 
-- 上記コードの検証項目を削除・省略しないこと。
-- Assertionの意味を変更しないこと。
-- Test 08以外のテストを不必要に変更しないこと。
-- Test 08のテストメソッド名を維持すること。
-- クラス名、インデント、import等は既存ファイルの構成に合わせること。
-- 既存ファイルに必要なimportが存在するか確認すること。
-- `data_collector.py`の変更は禁止。
-- 新しいテストメソッドを追加する必要はない。既存Test 08を置き換えること。
+既存実装が以下の指定コードと互換性を持たない場合も、推測で実装を変更せず停止して報告してください。
 
-なお、今回のコードは既存DataCollectorがUTF-8でLFを出力することを前提としています。DataCollectorの実装を変更してテストに合わせることはしないでください。
+## 4. 作成するファイルの完成コード
 
-## 5. Test 12について
+以下のコードをそのまま使用して、新規ファイルを作成してください。
 
-`test_12_file_write_failure_with_mock`は今回の変更対象外です。
+コードの検証項目、入力データ、Assertionを削除・省略・変更しないでください。
 
-既存の例外伝播検証を維持してください。
+```python
+import json
+import tempfile
+import unittest
 
-今回、Test 12のファイル存在確認やモックの構造を変更する必要はありません。
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import UUID
 
-## 6. 作業完了時の報告
+from learning_data.collection.id_generator import IdGenerator
+from learning_data.collection.record_factory import RecordFactory
+from learning_data.collection.data_collector import DataCollector
 
-以下を報告してください。
 
-1. 確認したファイル
-2. Test 08の置換前後の変更内容
-3. 指定したA〜Hの検証項目がすべて実装されていること
-4. 変更したファイル
-5. 変更していないファイル
-6. 未解決事項
+class TestSessionCollectionIntegration(unittest.TestCase):
+    """R00〜R04の生成・JSONL保存・読み戻しを確認する統合テスト"""
 
-## 7. 作業制限
+    def test_create_save_and_load_dummy_session(self):
+        """R00〜R04の5件からなるSessionを保存し、読み戻せることを確認する。"""
 
-- Git Commit / Pushは禁止。
-- Unit Testの実行は禁止。実行はユーザーが行います。
-- Gitの状態を変更する操作は禁止。
-- 指定した対象以外のファイルを変更しないこと。
-- 変更後の`test_data_collector.py`を再読込し、置換コードが正しく反映されていることを確認すること。
-- 実行していないテストをPASSと報告しないこと。
+        # ================================================================
+        # 1. 各クラスの初期化
+        # ================================================================
 
-## 8. 完了条件
+        id_generator = IdGenerator()
 
-Test 08が指定コードに基づいて置き換えられ、A〜Hの検証が実装されていること。
+        record_factory = RecordFactory(
+            id_generator=id_generator,
+            oca_version="test-oca",
+            collector_version="test-collector",
+            environment={},
+        )
 
-今回の作業はテストコードの置換のみです。DataCollector本体の変更や追加機能の実装は行わないでください。
+        # Session IDを1つ生成する
+        session_id = id_generator.generate_session_id()
+
+        # 全Recordで共通の日時を使用する
+        timestamp = datetime.now(timezone.utc).isoformat()
+
+        # ================================================================
+        # 2. R00：Session Context
+        # ================================================================
+
+        record_r00 = record_factory.create_record(
+            record_type="R00",
+            session_id=session_id,
+            record_data={
+                "created_at": timestamp,
+                "learning_mode": "ResultOnly",
+                "initial_request": "Create a dummy file for integration testing.",
+                "pre_session_interactions": [],
+                "confirmed_prompt": None,
+            },
+        )
+
+        # ================================================================
+        # 3. R01：Session
+        # ================================================================
+
+        record_r01 = record_factory.create_record(
+            record_type="R01",
+            session_id=session_id,
+            record_data={
+                "status": "Completed",
+                "started_at": timestamp,
+                "completed_at": timestamp,
+                "interruption_reason": None,
+                "baseline_commit_sha": None,
+                "final_commit_sha": None,
+            },
+        )
+
+        # ================================================================
+        # 4. R02：Model Interaction
+        # ================================================================
+
+        record_r02 = record_factory.create_record(
+            record_type="R02",
+            session_id=session_id,
+            record_data={
+                "previous_record_id": None,
+                "created_at": timestamp,
+                "request_messages": [
+                    {
+                        "role": "user",
+                        "content": "Create a dummy file for integration testing.",
+                    }
+                ],
+                "tool_definitions": [],
+                "response": {
+                    "content": "Dummy response.",
+                    "tool_calls": None,
+                    "thinking": None,
+                },
+                "tool_results": [],
+                "tool_errors": [],
+                "intermediate_evaluation": None,
+            },
+        )
+
+        # ================================================================
+        # 5. R03：Interpretation
+        # ================================================================
+
+        record_r03 = record_factory.create_record(
+            record_type="R03",
+            session_id=session_id,
+            record_data={
+                "previous_record_id": record_r02["record_id"],
+                "source_response_record_id": record_r02["record_id"],
+                "created_at": timestamp,
+                "requirements": [
+                    {
+                        "id": "REQ-001",
+                        "description": "Create a dummy file.",
+                    }
+                ],
+                "constraints": [],
+                "tasks": [
+                    {
+                        "id": "TASK-001",
+                        "description": "Create the dummy file.",
+                    }
+                ],
+                "assumptions": [],
+                "ambiguities": [],
+                "intermediate_evaluation": None,
+            },
+        )
+
+        # ================================================================
+        # 6. R04：Evaluation
+        # ================================================================
+
+        record_r04 = record_factory.create_record(
+            record_type="R04",
+            session_id=session_id,
+            record_data={
+                "result": "Pass",
+                "evaluation_criteria_version": "1.0",
+                "evaluated_at": timestamp,
+                "comments": "Dummy integration test passed.",
+                "evaluator": "User",
+            },
+        )
+
+        # ================================================================
+        # 7. Recordの一覧を作成する
+        # ================================================================
+
+        records = [
+            record_r00,
+            record_r01,
+            record_r02,
+            record_r03,
+            record_r04,
+        ]
+
+        # ================================================================
+        # 8. Record生成結果の検証
+        # ================================================================
+
+        # Record数が5件であること
+        self.assertEqual(len(records), 5)
+
+        # Record Typeの順序がR00〜R04であること
+        expected_prefixes = ["R00", "R01", "R02", "R03", "R04"]
+
+        actual_prefixes = [
+            record["record_id"].split("_", 1)[0]
+            for record in records
+        ]
+
+        self.assertEqual(actual_prefixes, expected_prefixes)
+
+        # Record IDがすべて異なること
+        record_ids = [record["record_id"] for record in records]
+
+        self.assertEqual(len(set(record_ids)), 5)
+
+        # 各Record IDが対応するPrefixとUUIDv7を持つこと
+        for record, expected_prefix in zip(records, expected_prefixes):
+            self.assertTrue(
+                record["record_id"].startswith(expected_prefix + "_")
+            )
+
+            uuid_part = record["record_id"].split("_", 1)[1]
+            parsed_uuid = UUID(uuid_part)
+
+            self.assertEqual(parsed_uuid.version, 7)
+
+        # ================================================================
+        # 9. Session IDの検証
+        # ================================================================
+
+        # Session IDがUUIDv7であること
+        parsed_session_uuid = UUID(session_id)
+
+        self.assertEqual(parsed_session_uuid.version, 7)
+
+        # 全RecordのSession IDが一致すること
+        for record in records:
+            self.assertEqual(record["session_id"], session_id)
+
+        # ================================================================
+        # 10. 共通フィールドの検証
+        # ================================================================
+
+        common_fields = [
+            "record_id",
+            "session_id",
+            "correction_of_record_id",
+            "logical_schema_version",
+            "physical_schema_version",
+            "oca_version",
+            "collector_version",
+            "environment",
+        ]
+
+        for record in records:
+            for field in common_fields:
+                self.assertIn(field, record)
+
+            self.assertIsNone(record["correction_of_record_id"])
+            self.assertEqual(record["logical_schema_version"], "1.8")
+            self.assertEqual(record["physical_schema_version"], "1.0.0")
+            self.assertEqual(record["oca_version"], "test-oca")
+            self.assertEqual(record["collector_version"], "test-collector")
+            self.assertEqual(record["environment"], {})
+
+        # ================================================================
+        # 11. R03からR02への参照関係の検証
+        # ================================================================
+
+        self.assertEqual(
+            record_r03["previous_record_id"],
+            record_r02["record_id"],
+        )
+
+        self.assertEqual(
+            record_r03["source_response_record_id"],
+            record_r02["record_id"],
+        )
+
+        # ================================================================
+        # 12. DataCollectorによるJSONL保存
+        # ================================================================
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_path = Path(temp_dir) / "dummy_session.jsonl"
+
+            collector = DataCollector(output_path)
+
+            # R00〜R04の順序で5件を保存する
+            for record in records:
+                collector.append_record(record)
+
+            # ============================================================
+            # 13. 保存ファイルの存在確認
+            # ============================================================
+
+            self.assertTrue(output_path.exists())
+
+            # ============================================================
+            # 14. バイナリデータによる改行検証
+            # ============================================================
+
+            with output_path.open("rb") as file:
+                raw_content = file.read()
+
+            # ファイルが空ではないこと
+            self.assertTrue(raw_content)
+
+            # ファイル末尾がLFで終了していること
+            self.assertTrue(raw_content.endswith(b"\n"))
+
+            # CRLFが含まれていないこと
+            self.assertNotIn(b"\r\n", raw_content)
+
+            # LFの個数がRecord数と一致すること
+            self.assertEqual(raw_content.count(b"\n"), len(records))
+
+            # 各行が個別にLFで終了していること
+            raw_lines = raw_content.splitlines(keepends=True)
+
+            self.assertEqual(len(raw_lines), len(records))
+
+            for line in raw_lines:
+                self.assertTrue(line.endswith(b"\n"))
+                self.assertFalse(line.endswith(b"\r\n"))
+
+            # ============================================================
+            # 15. UTF-8によるJSONL読み戻し
+            # ============================================================
+
+            with output_path.open(encoding="utf-8") as file:
+                text_content = file.read()
+
+            lines = text_content.splitlines()
+
+            # JSONLの行数がRecord数と一致すること
+            self.assertEqual(len(lines), len(records))
+
+            # 各行をJSONとして解析する
+            loaded_records = [
+                json.loads(line)
+                for line in lines
+            ]
+
+            # 読み戻したRecord数が5件であること
+            self.assertEqual(len(loaded_records), 5)
+
+            # ============================================================
+            # 16. 読み戻し内容・順序の検証
+            # ============================================================
+
+            # 保存前と読み戻し後のRecord内容が完全一致すること
+            self.assertEqual(loaded_records, records)
+
+            # 読み戻したRecordのPrefix順序がR00〜R04であること
+            loaded_prefixes = [
+                record["record_id"].split("_", 1)[0]
+                for record in loaded_records
+            ]
+
+            self.assertEqual(loaded_prefixes, expected_prefixes)
+
+            # 読み戻したSession IDがすべて一致すること
+            for record in loaded_records:
+                self.assertEqual(record["session_id"], session_id)
+
+            # 読み戻したR03の参照先がR02と一致すること
+            self.assertEqual(
+                loaded_records[3]["previous_record_id"],
+                loaded_records[2]["record_id"],
+            )
+
+            self.assertEqual(
+                loaded_records[3]["source_response_record_id"],
+                loaded_records[2]["record_id"],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
+```
+
+## 5. コードの変更禁止事項
+
+上記の完成コードについて、以下を守ってください。
+
+- クラス名を変更しない。
+- テストメソッド名を変更しない。
+- Recordの内容を変更しない。
+- Recordの生成順序を変更しない。
+- Assertionを削除・省略しない。
+- Assertionの条件を変更しない。
+- 共通フィールドの検証を削除しない。
+- R03からR02への参照検証を削除しない。
+- JSONLの改行検証を削除しない。
+- 保存前後の完全一致検証を削除しない。
+- importを既存のパッケージ構造に合わせて変更する必要がある場合は、変更せずに理由を報告して停止する。
+
+## 6. 作業対象と禁止事項
+
+### 変更してよいファイル
+
+新規作成のみ：
+
+`tests/test_session_collection_integration.py`
+
+### 変更禁止ファイル
+
+- `learning_data/collection/id_generator.py`
+- `learning_data/collection/record_factory.py`
+- `learning_data/collection/data_collector.py`
+- `tests/test_record_factory.py`
+- `tests/test_data_collector.py`
+- その他すべての既存テスト
+- Schema関連ファイル
+- `README.md`
+- `data/request.json`
+- `data/prompt.txt`
+
+### 禁止操作
+
+- 既存ファイルの変更
+- 新しいライブラリの追加
+- 新しいクラスの追加
+- Schema Validatorの実装
+- Git Commit / Push
+- Unit Testの実行
+- Project Root外へのファイル作成
+- 既存ファイルの上書き
+
+## 7. 作成後の確認
+
+新規作成後、必ず次のファイルを再読込してください。
+
+`tests/test_session_collection_integration.py`
+
+再読込した実ファイルを対象に、以下を確認してください。
+
+1. 指定したコードがすべて存在する。
+2. `TestSessionCollectionIntegration`が定義されている。
+3. `test_create_save_and_load_dummy_session`がクラス内に定義されている。
+4. テストメソッドのインデントが正しい。
+5. R00〜R04が指定順序で生成されている。
+6. 5件すべてが同一Session IDを使用している。
+7. R03がR02を参照している。
+8. DataCollectorで5件を順番に保存している。
+9. JSONLの行数・LF数・CRLF不在を検証している。
+10. 保存前後のRecordが完全一致することを検証している。
+
+報告書に書いた内容と、再読込した実ファイルの内容が一致していることを確認してください。
+
+## 8. 作業完了時の報告
+
+以下の項目を報告してください。
+
+1. 作業前に確認したファイル
+2. 新規作成したファイル
+3. 完成コードを指定どおり作成したか
+4. 再読込によって確認した内容
+5. 変更していない既存ファイル
+6. 実行していないテスト
+7. 未解決事項
+
+Unit Testは実行しないでください。
+
+テスト結果を推測してPASSと報告してはいけません。
+
+## 9. 完了条件
+
+以下をすべて満たすこと。
+
+- 指定した完成コードで新規テストファイルが作成されている。
+- R00〜R04の5件が生成される。
+- 同じSession IDが設定される。
+- Record IDが各Record TypeのPrefixとUUIDv7を持つ。
+- R03からR02への参照が設定される。
+- DataCollectorで5件がJSONL保存される。
+- 保存内容を読み戻せる。
+- 保存前後の内容と順序が一致する。
+- LF数・行数・CRLF不在を検証する。
+- 既存ファイルが変更されていない。
+- 作成したファイルを再読込して確認している。
+
+今回の作業は統合テストの新規作成のみです。既存実装を変更せず、指定した完成コードを作成してください。
