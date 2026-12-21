@@ -42,6 +42,8 @@ Day2:完了
 Day3:完了
 Day4:完了
 Day5:完了
+Day6:完了
+Day7:完了
 
 勉強の軸: JSON Schemaの書き方、UUIDv7、Pythonのファイル追記と例外処理。
 
@@ -53,6 +55,8 @@ Day5:完了
 - Day 10-11: reference_validator（L2: previous_record_idとcorrection_of_record_idの参照検査）
 - Day 12-13: lifecycle_validator（L3の最小版: R00〜R04の生成数と順序）
 - Day 14: validation_reportを出力し、わざと壊したデータで失敗を確認する
+
+
 
 勉強の軸: バリデーションの考え方、テストの書き方（pytest）。
 
