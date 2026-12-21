@@ -27,6 +27,11 @@ class RecordFactory:
 
         現時点では、辞書のコピー、読み取り専用化、その他のイミュータブル化処理を追加していません。
         """
+        self.id_generator = id_generator
+        self.oca_version = oca_version
+        self.collector_version = collector_version
+        self.environment = environment
+        
     def create_record(
         self,
         record_type: str,
