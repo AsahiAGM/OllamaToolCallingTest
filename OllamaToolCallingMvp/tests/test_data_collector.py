@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 import unittest
+from unittest import mock
 
 from learning_data.collection.data_collector import DataCollector
 
@@ -275,36 +276,54 @@ class TestDataCollector(unittest.TestCase):
             self.assertEqual(loaded_records[2]["record_id"], "C")
 
     def test_08_newline_after_each_record(self):
-        """Test 08：各 Record 末尾の改行
+        """Test 08：各 Record 末尾の改行（複数 Record 検証）
 
-        追記された Record の末尾に改行文字が存在し、
-        OS の差異（LF/CRLF）に関わらず適切であることを確認する。
+        複数件の Record を追記し、各 Record の末尾に改行文字が存在し、
+        LF の個数が Record 数と一致することを確認する。
+        JSONL 行数と順序も検証する。
         """
         with tempfile.TemporaryDirectory() as temp_dir:
             output_path = Path(temp_dir) / "records.jsonl"
 
             collector = DataCollector(str(output_path))
 
-            record = {"record_id": "R00_test", "message": "hello"}
-            collector.append_record(record)
+            # 最低 3 件の異なる Record を用意
+            records = [
+                {"record_id": "R00_test_001", "message": "first"},
+                {"record_id": "R00_test_002", "message": "second"},
+                {"record_id": "R00_test_003", "message": "third"},
+            ]
 
-            # ファイルの生データをバイナリで読み取り
+            # 各 Record を順番に保存
+            for record in records:
+                collector.append_record(record)
+
+            # バイナリデータで読み込み
             with output_path.open("rb") as file:
                 raw_content = file.read()
 
-            # 末尾に改行が追加されていること（\n または \r\n）を確認
-            self.assertIn(b"\n", raw_content)
+            # A. ファイル末尾に改行があることを確認
+            self.assertTrue(raw_content.endswith(b"\n"))
 
-            # Content をテキストとして読み取り、JSON が正しいことを確認
+            # B. LF の個数が保存 Record 数と一致することを確認
+            self.assertEqual(raw_content.count(b"\n"), len(records))
+
+            # C. 空ファイルではないこと
+            self.assertTrue(raw_content)
+
+            # テキストで読み込み、JSONL 行数を検証
             with output_path.open(encoding="utf-8") as file:
-                content = file.read()
+                text_content = file.read()
 
-            lines = content.strip().splitlines()
-            self.assertEqual(len(lines), 1)
+            lines = text_content.splitlines()
+            # JSONL 行数が保存 Record 数と一致することを確認
+            self.assertEqual(len(lines), len(records))
 
-            loaded_record = json.loads(lines[0])
-            self.assertEqual(loaded_record, record)
+            # 各行を JSON として解析し、順序を検証
+            parsed_records = [json.loads(line) for line in lines]
 
+            # 解析結果が元の Record のリストと順序・内容が一致することを確認
+            self.assertEqual(parsed_records, records)
     def test_12_file_write_failure_with_mock(self):
         """Test 12：ファイル書き込み失敗
 
@@ -349,7 +368,7 @@ class TestDataCollector(unittest.TestCase):
             # Path.open をパッチし、コンテキストマネージャーを返す
             mock_context_manager = FileWriteMock()
 
-            with unittest.mock.patch.object(Path, "open", return_value=mock_context_manager):
+            with mock.patch.object(Path, "open", return_value=mock_context_manager):
                 # write が失敗したため例外が送出されることを確認
                 with self.assertRaises(OSError):
                     collector.append_record(record)
@@ -490,4 +509,54 @@ class TestDataCollector(unittest.TestCase):
 
             # 両者が完全に一致することを確認
             self.assertEqual(original_content, final_content)
+
+    def test_14_only_valid_record_remains_after_serialize_failure(self):
+        """Test 14：シリアライズ失敗後の Record 単位検証
+
+        正常な Record A を保存後、シリアライズ不能な Record B を保存しようとして
+        例外が送出された場合、ファイルに正常な Record A のみが保持されていることを
+        JSONL の行数・解析結果で確認する。
+
+        検証内容：
+        - Record A の正常な保存
+        - Record B のシリアライズ失敗（TypeError/ValueError）
+        - ファイルが Record A のみを含むこと（1 行）
+        - 唯一の行が正常な JSON で、Record A と一致すること
+        """
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_path = Path(temp_dir) / "records.jsonl"
+
+            collector = DataCollector(str(output_path))
+
+            # 正常な Record A を用意
+            record_a = {
+                "record_id": "A",
+                "message": "Record A content",
+            }
+
+            # シリアライズ不能な Record B を用意
+            record_b_invalid = {
+                "invalid": object(),
+            }
+
+            # Record A を保存
+            collector.append_record(record_a)
+
+            # Record B の保存を試みる（失敗して例外を送出）
+            with self.assertRaises((TypeError, ValueError)):
+                collector.append_record(record_b_invalid)
+
+            # 保存ファイルを UTF-8 で読み込む
+            with output_path.open(encoding="utf-8") as file:
+                content = file.read()
+
+            # ファイルの行数を確認（空行を除外しない）
+            lines = content.splitlines()
+            self.assertEqual(len(lines), 1)
+
+            # 唯一の行を JSON として解析する
+            parsed_record = json.loads(lines[0])
+
+            # 解析結果が Record A と一致することを確認
+            self.assertEqual(parsed_record, record_a)
 

@@ -1,205 +1,340 @@
-# 修正依頼：DataCollectorユニットテストの不具合修正と不足テストの実装
+# 追加修正依頼：DataCollectorユニットテストの不足項目の実装
 
 ## 1. 作業目的
 
-`OllamaToolCallingMvp/tests/test_data_collector.py` に存在する構文エラー、テスト実装上の問題、および不足しているテストを修正してください。
+`OllamaToolCallingMvp/tests/test_data_collector.py`について、以下の3点を実装・修正してください。
 
-今回の目的は、DataCollectorのJSONL追記処理について、正常系・異常系・失敗時のデータ保護をユニットテストで検証できる状態にすることです。
+1. Test 08を複数Recordによる改行・行数検証に変更する。
+2. Test 12の`unittest.mock`への依存関係を明示する。
+3. 未実装のTest 14を追加する。
 
-既存実装を尊重し、不要なリファクタリングや仕様変更は行わないでください。
+今回の作業は既存テストの不足を補う限定的な修正です。
 
-## 2. 現在確認されている問題
+既存のテスト構造とDataCollectorの仕様を維持し、要求されていない変更を行わないでください。
 
-### 問題1：空のTest 13定義
+---
 
-`test_data_collector.py` に、次の空の関数定義が存在します。
+## 2. 変更対象
+
+変更可能なファイルは次の1ファイルだけです。
+
+`OllamaToolCallingMvp/tests/test_data_collector.py`
+
+以下のファイルは変更禁止です。
+
+`OllamaToolCallingMvp/learning_data/collection/data_collector.py`
+
+DataCollector本体の変更は今回認めません。
+
+また、ほかのファイルも変更しないでください。
+
+---
+
+## 3. Test 08の修正：複数Recordの改行検証
+
+対象関数：
+
+既存のTest 08の関数名を維持してください。
+
+### 3.1 テストデータ
+
+最低3件の異なるRecordを用意してください。
+
+例：
 
 ```python
-def test_13_existing_file_intact_on_serialize_failure(self):
+records = [
+    {"record_id": "R00_test_001", "message": "first"},
+    {"record_id": "R00_test_002", "message": "second"},
+    {"record_id": "R00_test_003", "message": "third"},
+]
 ```
 
-この定義の後に関数本体が存在せず、さらに後方に同名の実装済み関数があります。
+この3件を、同一のDataCollectorインスタンスに対して順番に`append_record()`で保存してください。
 
-この空の関数定義を削除してください。
+Recordを1件だけ保存する既存の検証では、各Recordの末尾改行を確認できません。必ず複数件を保存してください。
 
-後方にある実装済みTest 13は維持してください。
+### 3.2 バイナリデータによる検証
 
-この問題が、現在発生している以下の構文エラーの原因です。
+保存後、ファイルを`rb`モードで読み込んでください。
 
-```text
-IndentationError: expected an indented block after function definition
-```
+取得したバイナリデータに対して、次の3つを検証してください。
 
-### 問題2：Test 12のモック方法
-
-現在のTest 12では、次のような方法でモックを設定しています。
+**A. ファイル末尾**
 
 ```python
-with mock.patch.object(
-    type(collector.output_path.open), "__enter__"
-) as mock_context_manager:
+self.assertTrue(raw_content.endswith(b"\n"))
 ```
 
-この方法は、`Path.open()`が返すファイルオブジェクトを適切にモックする方法ではありません。
+最後のRecordにも改行が存在することを確認します。
 
-`Path.open`自体をパッチし、コンテキストマネージャーから返されるファイルオブジェクトの`write()`が`OSError`を送出するように修正してください。
+**B. LFの個数**
 
-要件：
+```python
+self.assertEqual(raw_content.count(b"\n"), len(records))
+```
 
-- `append_record()`から`OSError`が呼び出し元へ伝播する。
-- `write()`が失敗した場合に正常終了として扱わない。
-- `write()`失敗後のflush成功を前提にしない。
-- 実際のOS権限変更に依存しない。
-- モックの対象と動作が明確であること。
+LFの個数と保存Record数が一致することを確認します。
 
-## 3. Test 13の維持・確認
+これにより、Record間の区切りだけでなく、最後のRecordの末尾にも改行が存在することを検証します。
 
-関数名：
+**C. 空ファイルではないこと**
 
-`test_13_existing_file_intact_on_serialize_failure`
+```python
+self.assertTrue(raw_content)
+```
 
-以下の処理を検証してください。
+保存結果が空でないことを確認します。
 
-1. Record Aを保存する。
-2. 保存直後のファイル内容を取得する。
-3. JSONシリアライズ不能な値を含むRecord Bを用意する。
-4. Record Bの追記時にTypeErrorまたはValueErrorが発生することを確認する。
-5. 追記後のファイル内容を再取得する。
-6. Record A保存直後と追記失敗後のファイル内容が完全一致することを確認する。
+### 3.3 JSONL行数の検証
 
-例外検証には、可能な限り`self.assertRaises()`を使用してください。
+同じファイルをUTF-8でテキスト読み込みし、次を検証してください。
 
-既存のTest 13がこの要件を満たしている場合、不要な書き換えは行わないでください。
+```python
+lines = text_content.splitlines()
+self.assertEqual(len(lines), len(records))
+```
 
-## 4. Test 14の新規実装
+空行を除外して行数を合わせる処理は禁止します。
+
+空行が存在すれば行数やJSON解析の検証で失敗するようにしてください。
+
+### 3.4 各RecordのJSON解析と順序の検証
+
+各行をJSONとして解析してください。
+
+```python
+parsed_records = [json.loads(line) for line in lines]
+```
+
+続けて、次を検証してください。
+
+```python
+self.assertEqual(parsed_records, records)
+```
+
+これにより、次のすべてを確認します。
+
+- 各Recordが独立したJSON行になっている。
+- 各行が正常なJSONとして解析できる。
+- Recordの保存順序が維持されている。
+- 保存された内容が元のRecordと一致する。
+
+### 3.5 Test 08の完了条件
+
+Test 08は、最低3件のRecordを保存し、次の条件をすべてアサートすること。
+
+| 検証項目 | 期待値 |
+|---|---|
+| 保存Record数 | 3件以上 |
+| ファイル末尾 | `b"\n"`で終わる |
+| LFの個数 | 保存Record数と一致 |
+| JSONL行数 | 保存Record数と一致 |
+| 各行のJSON解析 | 全行成功 |
+| 解析結果 | 元Recordのリストと順序・内容が一致 |
+
+WindowsとUnix系OSの双方で実行可能なテストにしてください。
+
+DataCollectorは`newline=""`を指定しているため、書き込まれる改行は`\n`です。OS依存の改行変換を前提にしたテストに変更しないでください。
+
+---
+
+## 4. Test 12の修正：mockのimport依存を明示
+
+Test 12では、`Path.open`をモックし、ファイル書き込み失敗時に`OSError`が伝播することを検証しています。
+
+この検証内容は維持してください。
+
+ただし、`unittest.mock`への依存関係を明示してください。
+
+### 4.1 importの変更
+
+現在のimport構成を確認し、重複しないように次を追加してください。
+
+```python
+from unittest import mock
+```
+
+### 4.2 使用箇所の変更
+
+Test 12内のモック呼び出しを次の形式に統一してください。
+
+```python
+mock.patch.object(...)
+```
+
+既存の`unittest.mock.patch.object(...)`など、冗長な参照が残らないようにしてください。
+
+### 4.3 維持する検証内容
+
+- `Path.open`をモックする。
+- コンテキストマネージャーから返されるファイルオブジェクトの`write()`で`OSError`を発生させる。
+- `collector.append_record(record)`から`OSError`が伝播することを確認する。
+- OS権限変更に依存しない。
+- モックが実際の`Path.open`を誤って呼び出さないようにする。
+
+既存のTest 12がこれらを満たしている場合、モック構造を不必要に書き換えないでください。
+
+---
+
+## 5. Test 14の新規実装：シリアライズ失敗後のRecord単位検証
+
+次の関数を追加してください。
 
 関数名：
 
 `test_14_only_valid_record_remains_after_serialize_failure`
 
-以下を検証してください。
+### 5.1 テストデータ
 
-1. Record Aを保存する。
-2. JSONシリアライズ不能な値を含むRecord Bの追記を試みる。
-3. TypeErrorまたはValueErrorが発生することを確認する。
-4. 保存ファイルを読み込む。
-5. JSONLの行数が1であることを確認する。
-6. 唯一の行をJSONとして正常に解析できることを確認する。
-7. 解析結果がRecord Aと一致することを確認する。
-8. 不完全なJSON行や余分な行が存在しないことを確認する。
+正常なRecord Aを用意してください。
 
-Test 13の完全一致検証だけで代用せず、行数・JSON解析・Record Aとの一致を明示的にアサートしてください。
+```python
+record_a = {
+    "record_id": "A",
+    "message": "Record A content",
+}
+```
 
-## 5. 全テストの整合性確認
+シリアライズ不能なRecord Bを用意してください。
 
-次の14項目が、それぞれ独立したテストとして実装されていることを確認してください。
+```python
+record_b_invalid = {
+    "invalid": object(),
+}
+```
 
-### 正常系
+### 5.2 実装手順
 
-| 番号 | 検証内容 |
-|---|---|
-| 01 | ファイルの新規作成 |
-| 02 | 親ディレクトリの自動作成 |
-| 03 | 1 Record＝1 JSON行 |
-| 04 | 各種JSON対応データの保存と読み戻し |
-| 05 | 日本語などUnicode文字の非エスケープ保存 |
-| 06 | 3件連続追記時の行数・順序・内容 |
-| 07 | 既存データが上書きされないこと |
-| 08 | 各Record末尾の改行 |
+以下の順序で処理してください。
 
-### 異常系
+1. `tempfile.TemporaryDirectory()`で一時ディレクトリを作成する。
+2. 一時ディレクトリ内に`records.jsonl`を設定する。
+3. `DataCollector`を生成する。
+4. `record_a`を保存する。
+5. `record_b_invalid`を保存しようとする。
+6. `TypeError`または`ValueError`が送出されることを`self.assertRaises()`で確認する。
+7. 保存ファイルをUTF-8で読み込む。
+8. ファイルの行数を確認する。
+9. 唯一の行をJSONとして解析する。
+10. 解析結果が`record_a`と一致することを確認する。
 
-| 番号 | 検証内容 |
-|---|---|
-| 09 | dict以外の入力でTypeError |
-| 10 | JSONシリアライズ不能値の拒否 |
-| 11 | NaNおよび±Infinityの拒否 |
-| 12 | モックによるファイル書き込み失敗と例外伝播 |
+### 5.3 必須アサーション
 
-### 失敗時のデータ保護
+次の検証をすべて実装してください。
 
-| 番号 | 検証内容 |
-|---|---|
-| 13 | シリアライズ失敗後も既存ファイル内容が完全一致 |
-| 14 | シリアライズ失敗後もRecord Aだけが正常なJSON行として残る |
+**A. Record数**
 
-各テストについて、関数名が存在するだけでなく、目的に対応したアサーションが実装されていることを確認してください。
+```python
+lines = content.splitlines()
+self.assertEqual(len(lines), 1)
+```
 
-テスト番号の重複、関数名の重複、空の関数定義、未実装のテストがないことも確認してください。
+空行を除外して行数を合わせる処理は禁止します。
 
-## 6. DataCollector本体の変更条件
+**B. 正常なJSONであること**
 
-対象ファイル：
+```python
+parsed_record = json.loads(lines[0])
+```
 
-`OllamaToolCallingMvp/learning_data/collection/data_collector.py`
+JSON解析が例外なく成功することを確認してください。
 
-原則として変更禁止です。
+**C. Record Aとの一致**
 
-ただし、今回のテストによって既存実装に実際の不具合が確認された場合に限り、必要最小限の修正を許可します。
+```python
+self.assertEqual(parsed_record, record_a)
+```
 
-以下の既存仕様を維持してください。
+**D. 余分な行が存在しないこと**
 
-- `DataCollector(output_path: str | Path)`
-- `append_record(record: dict[str, Any]) -> None`
-- `output_path`をPathとして保持する。
-- 既存のLockを維持する。
-- dict以外の入力はTypeError。
-- `json.dumps()`で`ensure_ascii=False`を指定する。
-- `allow_nan=False`を指定する。
-- JSONシリアライズ完了後にファイルを開く。
-- 親ディレクトリを作成する。
-- UTF-8のappendモードで書き込む。
-- 1 Recordごとに改行を追加する。
-- flushする。
-- 例外を握りつぶさない。
+行数が厳密に1であることにより、Record Bに由来する余分な行や空行が存在しないことを確認してください。
 
-特に、シリアライズ失敗時にファイルを開かないという処理順序を維持してください。
+### 5.4 Test 13との役割分担
 
-## 7. 変更対象と禁止事項
+Test 13は、Record Bのシリアライズ失敗前後でファイル内容が完全一致することを検証します。
 
-変更可能なファイルは次の2つだけです。
+Test 14は、失敗後のファイルをJSONLのRecord単位で検証します。
 
-1. `OllamaToolCallingMvp/tests/test_data_collector.py`
-2. `OllamaToolCallingMvp/learning_data/collection/data_collector.py`（実際の不具合が確認された場合のみ）
+両者は検証目的が異なるため、両方を残してください。
 
-以下は禁止します。
+Test 13を削除・統合・置換しないでください。
 
-- その他のファイルの変更
+---
+
+## 6. 既存テストの維持
+
+次のテストの検証目的と内容は変更しないでください。
+
+- Test 01〜07
+- Test 09〜11
+- Test 13
+
+Test 08とTest 12は、今回指定した範囲だけを修正してください。
+
+Test 14は新規追加してください。
+
+最終的にTest 01〜14がそれぞれ一意の関数として存在することを確認してください。
+
+以下の問題がないことも確認してください。
+
+- テスト関数名の重複
+- テスト番号の欠落
+- 空の関数定義
+- `pass`だけの未実装テスト
+- Test 13の重複定義
+- importの重複や不要な参照
+
+---
+
+## 7. 変更禁止事項
+
+- `data_collector.py`の変更
+- 指定外ファイルの変更
 - 既存ファイルの削除・再作成
-- 既存仕様にない機能追加
 - 外部ライブラリの追加
 - 不要なリファクタリング
+- 既存テストの検証目的の変更
 - Git操作
 - テスト実行
 
 テスト実行はユーザーが行います。
 
+Workspace Rootはリポジトリルートです。
+
+対象ファイルのパスは必ず次の形式を使用してください。
+
+`OllamaToolCallingMvp/tests/test_data_collector.py`
+
+---
+
 ## 8. 作業手順
 
-1. 変更対象2ファイルの現在の状態を読み込む。
-2. 空のTest 13定義と重複定義を確認する。
-3. 構文エラーを修正する。
-4. Test 12のモック方法を修正する。
-5. Test 13が要件を満たしているか確認する。
-6. Test 14を実装する。
-7. Test 01〜14の全項目を照合する。
-8. 必要な場合に限りDataCollector本体を最小限修正する。
-9. 変更したファイルを再読み込みする。
-10. 変更内容と仕様適合状況を報告する。
+1. 対象ファイルの現在の内容を最初から最後まで読み込む。
+2. import構成とTest 08・Test 12・Test 13・Test 14の現状を確認する。
+3. Test 08を3件以上のRecordによる改行・行数・内容検証に変更する。
+4. Test 12のmock import依存を明示する。
+5. Test 14を新規実装する。
+6. Test 01〜14の関数定義と実装内容を確認する。
+7. 変更後のファイル全体を再読み込みする。
+8. 変更内容と完了状況を報告する。
+
+既存ファイル編集用Toolを使用してください。既存ファイルに対して新規作成Toolを使用したり、削除して再作成したりしないでください。
+
+---
 
 ## 9. 最終報告
 
-以下を報告してください。
+次の項目を報告してください。
 
-- 変更したファイルと変更理由
-- 構文エラーの修正内容
-- Test 12のモック方法と検証内容
-- Test 13の検証内容
-- Test 14の検証内容
-- Test 01〜14の実装状況
-- DataCollector本体を変更した場合、その理由と変更内容
-- 未対応事項・未確認事項
+1. 変更したファイル。
+2. Test 08で保存したRecord数。
+3. Test 08で実装した改行数・行数・JSON解析・順序の検証内容。
+4. Test 12のimport変更内容。
+5. Test 14の実装内容。
+6. Test 01〜14の関数定義・重複・空定義の確認結果。
+7. 未対応事項・未確認事項。
 
-テストは実行していないため、テスト成功とは報告しないでください。
+テストは実行していないため、成功したと報告しないでください。
 
-**最優先事項は、既存仕様を維持したまま、test_data_collector.pyを構文的にも論理的にも正しいテストファイルにすることです。**
+**今回の完了条件は、Test 08・Test 12・Test 14の不足を補い、Test 01〜14がそれぞれ明確な検証目的を持つテストとして実装されていることです。**
