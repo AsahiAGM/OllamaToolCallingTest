@@ -5,7 +5,7 @@ from pathlib import Path
 
 import unittest
 
-from data_collector import DataCollector
+from learning_data.collection.data_collector import DataCollector
 
 
 class TestDataCollector(unittest.TestCase):
@@ -310,6 +310,13 @@ class TestDataCollector(unittest.TestCase):
 
         unittest.mock を使ってファイル書き込み処理を制御し、
         例外が呼び出し元に伝播することを確認する。実際の権限変更は行わない。
+
+        検証内容：
+        - Path.open のモックを通じてコンテキストマネージャーを作成
+        - __enter__ で FileWriteMock オブジェクトを返す
+        - write() が OSError を送出
+        - append_record() から OSError が呼び出し元へ伝播する
+        - ファイル書き込み失敗後に normal exit とみなさない（ファイルが存在しないことを確認）
         """
         with tempfile.TemporaryDirectory() as temp_dir:
             output_path = Path(temp_dir) / "records.jsonl"
@@ -321,28 +328,34 @@ class TestDataCollector(unittest.TestCase):
                 "message": "hello with mocked failure",
             }
 
-            # ファイルの open メソッドをモックし、__enter__ で file.write を失敗させる
-            import unittest.mock as mock
+            # ファイル書き込み失敗をシミュレートするモッククラスを作成
+            class FileWriteMock:
+                """write() が常に OSError を送出するファイルオブジェクトのモック"""
+                def __enter__(self):
+                    return self
 
-            # コンテキストマネージャーを Mock する
-            mock_file_obj = mock.MagicMock()
-            mock_file_obj.write.side_effect = OSError("Simulated write error")
-            mock_file_obj.flush.return_value = None
-            mock_file_obj.__enter__ = mock.Mock(return_value=mock_file_obj)
-            mock_file_obj.__exit__ = mock.Mock(return_value=None)
+                def __exit__(self, exc_type, exc_val, exc_tb):
+                    # 例外を swallow せず、正常終了としない（return_value=None で falsey）
+                    return None
 
-            with unittest.mock.patch.object(
-                Path, "open", return_value=mock_file_obj
-            ) as mock_open:
+                def write(self, data):
+                    """data を受け取り常に OSError を送出"""
+                    raise OSError("Simulated file write failure")
+
+                def flush(self):
+                    """flush は成功させるが、write の失敗は伝播しないように注意"""
+                    pass
+
+            # Path.open をパッチし、コンテキストマネージャーを返す
+            mock_context_manager = FileWriteMock()
+
+            with unittest.mock.patch.object(Path, "open", return_value=mock_context_manager):
                 # write が失敗したため例外が送出されることを確認
                 with self.assertRaises(OSError):
                     collector.append_record(record)
 
             # ファイルは存在しない、または追記されていないことを確認
             self.assertFalse(output_path.exists())
-
-    def test_13_existing_file_intact_on_serialize_failure(self):
-
     # =========================================================================
     # 異常系
     # =========================================================================
@@ -431,44 +444,6 @@ class TestDataCollector(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 collector.append_record(record_neg_inf)
-
-            # ファイルは存在しない、または追記されていないことを確認
-            if output_path.exists():
-                with output_path.open(encoding="utf-8") as file:
-                    content = file.read()
-                    self.assertEqual(len(content.strip()), 0)
-
-    def test_12_file_write_failure_with_mock(self):
-        """Test 12：ファイル書き込み失敗
-
-        unittest.mock を使ってファイル書き込み処理を制御し、
-        例外が呼び出し元に伝播することを確認する。実際の権限変更は行わない。
-        """
-        with tempfile.TemporaryDirectory() as temp_dir:
-            output_path = Path(temp_dir) / "records.jsonl"
-
-            collector = DataCollector(str(output_path))
-
-            record = {
-                "record_id": "R00_test",
-                "message": "hello with mocked failure",
-            }
-
-            # file.write をモックで制御し、常に例外を発生させる
-            import unittest.mock as mock
-
-            with mock.patch.object(type(collector.output_path.open), "__enter__") as mock_context_manager:
-                # コンテキストマネージャーを Mock する
-                mock_file = mock.MagicMock()
-                mock_context_manager.return_value.__enter__.return_value = mock_file
-                mock_context_manager.return_value.__exit__.return_value = None
-
-                mock_file.write.side_effect = OSError("Simulated write error")
-
-                # write 失敗時にも flush を呼び出す必要があるため、__exit__ で再試行させる構造にはしない
-                # より簡単な方法：write が失敗したら except 処理が必要だが、ここでは単純なモックで検証する
-                with self.assertRaises(OSError):
-                    collector.append_record(record)
 
             # ファイルは存在しない、または追記されていないことを確認
             if output_path.exists():
