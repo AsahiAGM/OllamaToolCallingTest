@@ -37,6 +37,10 @@
 - Day 5-6: data_collectorで1レコード1行のJSONL追記を実装する
 - Day 7: ダミーSessionを1件保存して読み戻す。週の振り返りを1行書く
 
+Day1:完了
+Day2:完了
+Day3:完了
+
 勉強の軸: JSON Schemaの書き方、UUIDv7、Pythonのファイル追記と例外処理。
 
 ## 第2週（12月28日〜1月3日）: Validatorを通す
