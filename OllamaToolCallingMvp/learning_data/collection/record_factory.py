@@ -1,10 +1,10 @@
 from typing import Any
-
+from .id_generator import IdGenerator
 
 class RecordFactory:
     def __init__(
         self,
-        id_generator,
+        id_generator: IdGenerator,
         *,
         oca_version: str,
         collector_version: str,
@@ -17,12 +17,16 @@ class RecordFactory:
             oca_version: The OCA version string.
             collector_version: The data collector version string.
             environment: Dictionary of environment information.
-        """
-        self.id_generator = id_generator
-        self.oca_version = oca_version
-        self.collector_version = collector_version
-        self.environment = environment
 
+        TODO: 将来的な設計改善方針
+
+        - DIによって環境情報を外部から注入する構造は維持する。
+        - 注入された環境情報について、呼び出し側が後から変更しても RecordFactory 側の環境情報が変化しない設計にする。
+        - 生成済み Record の環境情報も、呼び出し側から意図せず変更されない設計を検討する。
+        - 実現方法の詳細は将来の設計・実装タスクで決定する。
+
+        現時点では、辞書のコピー、読み取り専用化、その他のイミュータブル化処理を追加していません。
+        """
     def create_record(
         self,
         record_type: str,

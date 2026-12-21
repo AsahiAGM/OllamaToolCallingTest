@@ -1,194 +1,115 @@
-# 作業依頼：RecordFactoryの実装
+# 追加修正依頼：RecordFactoryの型注釈・テスト実装・将来設計コメント
 
-## 1. 作業目的
+## 1. 依頼内容
 
-`learning_data/collection/record_factory.py` に `RecordFactory` クラスを実装してください。
+既存の`RecordFactory`実装について、以下の3点のみ追加修正してください。
 
-本クラスの責務は、`IdGenerator`を利用してRecord IDを発行し、共通メタデータとレコード固有データを組み合わせて、R00〜R04のRaw Data Recordを生成することです。
+1. `IdGenerator`の型注釈を追加する。
+2. `RecordFactory`のユニットテストを実装する。
+3. `environment`の将来的な設計改善方針をコメントとして明記する。
 
-生成したレコードは、後続の`DataCollector`に渡すことを想定しています。
+既存のRecordFactoryの基本ロジックや責務を変更しないでください。
 
-今回はRecordFactoryの実装に限定し、JSONL保存やSchema検証などの機能は実装しないでください。
+## 2. 作業対象
 
-## 2. 参照する既存ファイル
+Workspace Rootをリポジトリルートとします。
 
-以下を作業前に読み取ってください。
-
-### 実装対象
-
-- `OllamaToolCallingMvp/learning_data/collection/record_factory.py`
-- `OllamaToolCallingMvp/tests/test_record_factory.py`
-
-### 既存実装・仕様の確認対象
-
-- `OllamaToolCallingMvp/learning_data/collection/id_generator.py`
-- `OllamaToolCallingMvp/learning_data/collection/data_collector.py`
-- `OllamaToolCallingMvp/learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
-
-ルートディレクトリの`Dataset.md`および`OCA-Learning-Data-Schema.md`は、ChatGPT側で必要な仕様を抽出済みです。これらを独自に読み直して設計を再解釈する必要はありません。
-
-## 3. 実装仕様
-
-### 3.1 RecordFactoryのインターフェース
-
-以下のインターフェースで実装してください。
-
-```python
-class RecordFactory:
-    def __init__(
-        self,
-        id_generator: IdGenerator,
-        *,
-        oca_version: str,
-        collector_version: str,
-        environment: dict[str, Any],
-    ):
-        ...
-
-    def create_record(
-        self,
-        record_type: str,
-        session_id: str,
-        record_data: dict[str, Any],
-        correction_of_record_id: str | None = None,
-    ) -> dict[str, Any]:
-        ...
-```
-
-必要な型は適切にimportしてください。
-
-### 3.2 共通項目
-
-生成するレコードには、以下の共通項目を必ず含めてください。
-
-| 項目 | 値 |
-|---|---|
-| `record_id` | IdGeneratorで生成したRecord ID |
-| `session_id` | 引数で受け取ったSession ID |
-| `correction_of_record_id` | 引数で受け取った値。通常レコードではNone |
-| `logical_schema_version` | `"1.8"` |
-| `physical_schema_version` | `"1.0.0"` |
-| `oca_version` | コンストラクタで受け取った値 |
-| `collector_version` | コンストラクタで受け取った値 |
-| `environment` | コンストラクタで受け取った値 |
-
-Logical Schema VersionとPhysical Schema Versionは、現在のSchema定義に合わせてください。
-
-### 3.3 レコード固有項目
-
-`record_data`には、対象レコード固有の項目を渡します。
-
-以下のように共通項目と固有項目を統合してください。
-
-```python
-record = {
-    # 共通項目
-    ...
-    # レコード固有項目
-    ...
-}
-```
-
-R00〜R04の固有項目をRecordFactory内で自動生成する必要はありません。
-
-各レコードの固有項目は呼び出し側から渡されるものとします。
-
-### 3.4 ID生成
-
-`record_type`に応じて、`IdGenerator.generate_record_id()`を呼び出してください。
-
-対応するRecord Typeは以下です。
-
-- R00
-- R01
-- R02
-- R03
-- R04
-
-Record IDの生成処理をRecordFactory内に重複実装しないでください。
-
-Session IDは呼び出し側から受け取ります。RecordFactory自身でSession IDを新規発行しないでください。
-
-### 3.5 入力検証
-
-最低限、以下を確認してください。
-
-- `session_id`は文字列であること。
-- `record_data`は辞書であること。
-- `record_data`に共通項目のキーが含まれていないこと。
-
-共通項目のキーが`record_data`に含まれていた場合、呼び出し側が共通項目を上書きできてしまいます。そのため、`ValueError`を送出してください。
-
-型が不正な場合は`TypeError`を送出してください。
-
-`record_type`の値検証は、既存の`IdGenerator`の責務を利用してください。Record Typeの許可リストをRecordFactory内に重複定義しないでください。
-
-JSON Schemaの全項目検証や、ID参照先の存在確認などは実装しないでください。
-
-## 4. 変更対象ファイル
-
-変更してよいファイルは次の2つだけです。
+変更対象は以下の2ファイルのみです。
 
 - `OllamaToolCallingMvp/learning_data/collection/record_factory.py`
-- `OllamaToolCallingMvp/tests/test_record_factory.py`
+- `OllamaToolCallingMvp/learning_data/collection/test_record_factory.py`
 
-既存の`id_generator.py`および`data_collector.py`は変更しないでください。
+## 3. 変更仕様
 
-## 5. テスト仕様
+### 3.1 IdGeneratorの型注釈
 
-`test_record_factory.py`に、最低限以下のテストを作成してください。
+`record_factory.py`に`IdGenerator`をimportし、コンストラクタの引数に型注釈を追加してください。
 
-1. R00〜R04それぞれのRecord IDを生成できること。
-2. Record IDが対応するPrefixを持つこと。
-3. Session IDが指定した値になること。
-4. 共通メタデータがすべて生成結果に含まれること。
-5. `record_data`の固有項目が生成結果に含まれること。
-6. `correction_of_record_id`を指定した場合、指定値が反映されること。
-7. `correction_of_record_id`を省略した場合、Noneになること。
-8. `record_data`がdict以外の場合、TypeErrorになること。
-9. `session_id`がstr以外の場合、TypeErrorになること。
-10. `record_data`に共通項目が含まれている場合、ValueErrorになること。
-11. 不正なRecord Typeの場合、既存IdGeneratorの例外が伝播すること。
+```python
+id_generator: IdGenerator
+```
 
-テストでは、必要に応じてモックを使用して構いません。
+importパスは、既存のプロジェクト構成に従ってください。
 
-既存の`test_id_generator.py`は変更しないでください。
+既存の依存性注入（DI）の構造は維持してください。
 
-## 6. 禁止事項・制約
+### 3.2 environmentの将来設計に関するコメント
 
-- 指定された2ファイル以外を変更しないでください。
-- 既存クラスの責務を変更しないでください。
-- JSON Schema Validatorを実装しないでください。
-- DataCollectorによるJSONL保存処理を実装しないでください。
-- Session管理やLifecycle管理を実装しないでください。
-- 不要なパッケージを追加しないでください。
-- Git操作を実行しないでください。
-- テストを実行しないでください。
-- 仕様にない機能を独自判断で追加しないでください。
+現在の実装では、コンストラクタに渡された`environment`辞書をそのまま保持しています。
 
-## 7. 作業手順
+このため、呼び出し側が元の辞書を変更すると、RecordFactoryが保持する環境情報にも影響します。
 
-以下の順序で作業してください。
+今回はこの動作を変更しないでください。
 
-1. 指定された参照ファイルを読み取る。
-2. 既存のIdGeneratorのインターフェースを確認する。
-3. RecordFactoryの実装を行う。
-4. `test_record_factory.py`に指定されたテストを作成する。
-5. 編集した2ファイルをそれぞれ再読込する。
-6. 実装内容が本プロンプトの仕様に一致しているか確認する。
-7. 実施した作業と未実施の検証を区別して報告する。
+ただし、将来的には以下の設計に更新する方針を、`record_factory.py`の適切な位置にコメントとして明記してください。
 
-## 8. 完了条件・報告形式
+- DIによって環境情報を外部から注入する構造は維持する。
+- 注入された環境情報について、呼び出し側が後から変更してもRecordFactory側の環境情報が変化しない設計にする。
+- 生成済みRecordの環境情報も、呼び出し側から意図せず変更されない設計を検討する。
+- 実現方法の詳細は将来の設計・実装タスクで決定する。
 
-以下を報告してください。
+コメントは将来の設計方針を説明するものであり、今回その仕組みを実装する指示ではありません。
 
-- 実装したクラスとメソッド
-- RecordFactoryの処理概要
-- 入力検証の内容
-- 作成したテスト項目
-- 再読込による確認結果
-- 変更したファイル
-- 未実施の検証
-- 仕様上の未確認事項
+現時点では、辞書のコピー、読み取り専用化、その他のイミュータブル化処理を追加しないでください。
 
-テストは実行しないでください。テストの実行結果を推測して報告してはいけません。
+### 3.3 ユニットテスト
+
+`test_record_factory.py`に、以下の11項目を実装してください。
+
+1. R00〜R04それぞれのRecordを生成できる。
+2. 生成されたRecord IDのPrefixが、指定したRecord Typeと一致する。
+3. 指定したSession IDがRecordに設定される。
+4. 共通メタデータ8項目がすべて含まれる。
+5. Record Type固有のデータがRecordに含まれる。
+6. `correction_of_record_id`に指定した値が反映される。
+7. `correction_of_record_id`を省略した場合は`None`になる。
+8. `record_data`がdict以外の場合は`TypeError`になる。
+9. `session_id`がstr以外の場合は`TypeError`になる。
+10. `record_data`に共通項目が含まれている場合は`ValueError`になる。
+11. 不正なRecord Typeを指定した場合、IdGeneratorから送出される例外が伝播する。
+
+テストは標準ライブラリの`unittest`を使用してください。
+
+テストの記述にあたっては、既存の`IdGenerator`の実装とインターフェースを確認し、実際の依存関係に整合するようにしてください。
+
+特に11番目のテストでは、RecordFactory側にRecord Typeの許可リストを重複定義せず、IdGeneratorの検証結果がそのまま伝播することを確認してください。
+
+## 4. 維持すべき既存仕様
+
+以下の仕様を変更しないでください。
+
+- RecordFactoryはRecordの共通項目を組み立てる責務を持つ。
+- Record IDの生成はIdGeneratorに委譲する。
+- Session IDは呼び出し側から受け取る。
+- Record固有項目は`record_data`から受け取る。
+- 共通項目の上書きは禁止する。
+- Logical Schema Versionは`1.8`。
+- Physical Schema Versionは`1.0.0`。
+- Record Type固有の生成ロジックはRecordFactoryに追加しない。
+- JSON Schemaによる検証は追加しない。
+- JSONLへの保存処理は追加しない。
+- SessionやLifecycleの管理処理は追加しない。
+- DataCollectorの実装は変更しない。
+
+## 5. 禁止事項・制約
+
+- 指定した2ファイル以外を変更しない。
+- 既存のRecordFactoryの基本構造を大幅に書き換えない。
+- 今回の範囲を超えるリファクタリングを行わない。
+- `environment`の不変化処理を今回実装しない。
+- 新たな依存ライブラリを追加しない。
+- Git操作を行わない。
+- テストを実行しない。
+
+## 6. 完了条件・報告形式
+
+作業完了後、以下を実施してください。
+
+1. 変更した2ファイルをそれぞれ再読込する。
+2. 実装内容が今回の変更仕様と一致していることを確認する。
+3. 変更したファイルと変更内容を報告する。
+4. 11項目のテストが作成されていることを報告する。
+5. テストを実行していないことを明記する。
+6. 未実施の検証があれば、その内容を明記する。
+
+実際に確認していない内容を、確認済みとして報告しないでください。
