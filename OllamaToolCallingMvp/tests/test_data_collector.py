@@ -275,55 +275,70 @@ class TestDataCollector(unittest.TestCase):
             self.assertEqual(loaded_records[1]["record_id"], "B")
             self.assertEqual(loaded_records[2]["record_id"], "C")
 
-    def test_08_newline_after_each_record(self):
-        """Test 08：各 Record 末尾の改行（複数 Record 検証）
+def test_08_newline_after_each_record(self):
+    """Test 08：各 Record 末尾の改行（複数 Record 検証）
 
-        複数件の Record を追記し、各 Record の末尾に改行文字が存在し、
-        LF の個数が Record 数と一致することを確認する。
-        JSONL 行数と順序も検証する。
-        """
-        with tempfile.TemporaryDirectory() as temp_dir:
-            output_path = Path(temp_dir) / "records.jsonl"
+    複数件の Record を追記し、以下を確認する。
+    - 各 Record の末尾が LF で終了していること
+    - CRLF が混入していないこと
+    - LF の個数が Record 数と一致すること
+    - JSONL 行数が Record 数と一致すること
+    - JSON として読み戻した内容・順序が元の Record と一致すること
+    """
+    with tempfile.TemporaryDirectory() as temp_dir:
+        output_path = Path(temp_dir) / "records.jsonl"
 
-            collector = DataCollector(str(output_path))
+        collector = DataCollector(str(output_path))
 
-            # 最低 3 件の異なる Record を用意
-            records = [
-                {"record_id": "R00_test_001", "message": "first"},
-                {"record_id": "R00_test_002", "message": "second"},
-                {"record_id": "R00_test_003", "message": "third"},
-            ]
+        # 最低 3 件の異なる Record を用意
+        records = [
+            {"record_id": "R00_test_001", "message": "first"},
+            {"record_id": "R00_test_002", "message": "second"},
+            {"record_id": "R00_test_003", "message": "third"},
+        ]
 
-            # 各 Record を順番に保存
-            for record in records:
-                collector.append_record(record)
+        # 各 Record を順番に保存
+        for record in records:
+            collector.append_record(record)
 
-            # バイナリデータで読み込み
-            with output_path.open("rb") as file:
-                raw_content = file.read()
+        # バイナリデータで読み込み
+        with output_path.open("rb") as file:
+            raw_content = file.read()
 
-            # A. ファイル末尾に改行があることを確認
-            self.assertTrue(raw_content.endswith(b"\n"))
+        # A. ファイルが空ではないこと
+        self.assertTrue(raw_content)
 
-            # B. LF の個数が保存 Record 数と一致することを確認
-            self.assertEqual(raw_content.count(b"\n"), len(records))
+        # B. ファイル末尾が LF で終了していること
+        self.assertTrue(raw_content.endswith(b"\n"))
 
-            # C. 空ファイルではないこと
-            self.assertTrue(raw_content)
+        # C. CRLF が一切混入していないこと
+        self.assertNotIn(b"\r\n", raw_content)
 
-            # テキストで読み込み、JSONL 行数を検証
-            with output_path.open(encoding="utf-8") as file:
-                text_content = file.read()
+        # D. ファイル全体の LF 数が保存 Record 数と一致すること
+        self.assertEqual(raw_content.count(b"\n"), len(records))
 
-            lines = text_content.splitlines()
-            # JSONL 行数が保存 Record 数と一致することを確認
-            self.assertEqual(len(lines), len(records))
+        # E. 各行が個別に LF で終了し、CRLF ではないこと
+        raw_lines = raw_content.splitlines(keepends=True)
 
-            # 各行を JSON として解析し、順序を検証
-            parsed_records = [json.loads(line) for line in lines]
+        self.assertEqual(len(raw_lines), len(records))
 
-            # 解析結果が元の Record のリストと順序・内容が一致することを確認
-            self.assertEqual(parsed_records, records)
+        for line in raw_lines:
+            self.assertTrue(line.endswith(b"\n"))
+            self.assertFalse(line.endswith(b"\r\n"))
+
+        # F. JSONL 行数を検証
+        with output_path.open(encoding="utf-8") as file:
+            text_content = file.read()
+
+        lines = text_content.splitlines()
+
+        self.assertEqual(len(lines), len(records))
+
+        # G. 各行を JSON として解析
+        parsed_records = [json.loads(line) for line in lines]
+
+        # H. 読み戻し内容と保存順序が一致すること
+        self.assertEqual(parsed_records, records)
     def test_12_file_write_failure_with_mock(self):
         """Test 12：ファイル書き込み失敗
 
