@@ -1,111 +1,48 @@
-# Day12修正：LifecycleValidatorとテストの全文再構築
+# 作業指示：LifecycleValidator関連2ファイルへの全文挿入
 
 ## 1. 作業目的
 
-既存の`LifecycleValidator`実装とテストコードに残っている不具合を解消する。
+既に存在し、内容が空になっている以下の2ファイルに、指定されたPythonコードをそのまま挿入してください。
 
-今回は`replace_file_lines`を使用せず、既存ファイルの全行を削除してから、以下に記載する完成コードを全文挿入する。
-
-**コードの設計・変更内容を独自に考案してはならない。以下のコードをそのまま反映すること。**
-
-## 2. 作業対象
-
-変更を許可するファイルは、次の2つだけ。
+対象ファイル：
 
 1. `learning_data/validation/lifecycle_validator.py`
 2. `tests/test_lifecycle_validator.py`
 
-上記以外のファイルは読み込み・変更しないこと。
+**今回の作業はコードの挿入だけです。設計・実装内容の変更や独自判断は行わないでください。**
 
-特に以下は禁止。
+## 2. 絶対遵守事項
 
-- README、Schedule、Dataset、Schemaなどの設計文書の読み込み
-- 他のPythonファイルの読み込み
-- 新規ファイルの作成
-- テスト用補助スクリプトの作成
-- `validation_report.py`の変更
-- Git add、commit、push
-- 外部パッケージの追加
-- `replace_file_lines`および`create_file`の使用
+- 対象ファイルは既に存在し、空になっています。
+- `create_file` は使用禁止です。
+- `delete_file_lines` は使用禁止です。
+- `replace_file_lines` は使用禁止です。
+- 使用する編集Toolは `insert_file_lines` のみです。
+- 対象ファイル以外は変更しないでください。
+- 新規ファイルを作成しないでください。
+- README、設計文書、Schedule、他のPythonファイルを読み込まないでください。
+- Git操作を行わないでください。
+- テスト実行やパッケージインストールを行わないでください。
+- コードの省略、要約、書き換えを行わず、以下のコードをそのまま挿入してください。
 
-## 3. ファイルの全行削除と再構築手順
+## 3. 作業手順
 
-以下の手順を順番どおりに実施する。
+1. `read_file_lines` で1つ目の対象ファイルを確認する。
+2. ファイルが空であることを確認する。
+3. `insert_file_lines` で1つ目のコード全文を挿入する。
+4. `read_file_lines` で再読込し、挿入内容を確認する。
+5. 2つ目の対象ファイルについても同じ手順を実施する。
+6. 両ファイルの挿入・再読込が完了したら作業終了とする。
 
-### Step 1：対象ファイルの確認
+ファイルが空でない場合は、編集せず停止してください。
 
-対象2ファイルを読み込む。
-
-- 両方のファイルが存在することを確認する。
-- 現在の行数を確認する。
-- ファイルが存在しない場合は、何も変更せず停止して報告する。
-- 既に空のファイルがある場合も、状態を報告してから作業を進める。
-
-### Step 2：既存内容の削除
-
-`delete_file_lines`を使用して、各ファイルの既存内容を全行削除する。
-
-- 削除対象はファイル内の全行。
-- ファイルそのものは削除しない。
-- `replace_file_lines`を使用しない。
-- `create_file`を使用しない。
-
-削除範囲はStep 1で取得した実際の行数に基づいて指定すること。
-
-### Step 3：削除結果の確認
-
-2ファイルを再読込する。
-
-両方が空であることを確認する。
-
-空になっていない場合は挿入作業に進まないこと。
-
-### Step 4：完成コードの挿入
-
-以下のコードをそのまま挿入する。
-
-- 空ファイルへの挿入には`insert_file_lines`を使用する。
-- 引数は実際に登録されているTool定義に従うこと。
-- Toolの引数を推測してはならない。
-- コードの省略、独自変更、整形による意味変更をしてはならない。
-- 挿入に失敗した場合、別のToolを無計画に試さず、エラー内容と現在のファイル状態を確認して報告すること。
-
-### Step 5：再読込確認
-
-挿入後、対象2ファイルを再読込する。
-
-以下を確認する。
-
-- ファイル全体が挿入されている。
-- 先頭・末尾が欠落していない。
-- インデントが維持されている。
-- コードがプロンプト記載内容と一致している。
-
-### Step 6：テスト実行
-
-次の順番で実行する。
-
-1. `python -m unittest discover -s tests -p "test_lifecycle_validator.py" -v`
-2. `python -m unittest discover -s tests`
-
-テスト失敗時は、失敗内容を報告すること。独自判断で対象外ファイルを変更してはならない。
-
-### Step 7：差分確認
-
-`git_diff`で変更差分を確認する。
-
-変更対象が以下の2ファイルだけであることを確認する。
-
-- `learning_data/validation/lifecycle_validator.py`
-- `tests/test_lifecycle_validator.py`
-
-Git操作は行わない。
+Toolが失敗した場合は、同じ操作を無条件に繰り返さず、エラー内容を報告してください。
 
 ---
 
-# 4. lifecycle_validator.py 完成コード
+## 4. 挿入コード：learning_data/validation/lifecycle_validator.py
 
-対象ファイルの内容を、以下で完全に置き換えること。
+以下をファイル全体として挿入してください。
 
 ```python
 from datetime import datetime
@@ -118,25 +55,27 @@ from learning_data.validation.validation_report import (
 
 
 class LifecycleValidator:
-    """R00-R04 の通常 Record に対する生成数・時系列検証。"""
+    """Validate minimum lifecycle consistency for normal Session records."""
 
     LIFECYCLE_R00_COUNT_INVALID = "LIFECYCLE_R00_COUNT_INVALID"
     LIFECYCLE_R01_COUNT_INVALID = "LIFECYCLE_R01_COUNT_INVALID"
     LIFECYCLE_R04_COUNT_EXCEEDED = "LIFECYCLE_R04_COUNT_EXCEEDED"
     LIFECYCLE_COMPLETED_AT_MISSING = "LIFECYCLE_COMPLETED_AT_MISSING"
     LIFECYCLE_TIMESTAMP_ORDER_INVALID = "LIFECYCLE_TIMESTAMP_ORDER_INVALID"
-    LIFECYCLE_INTERACTION_WITHOUT_START = "LIFECYCLE_INTERACTION_WITHOUT_START"
+    LIFECYCLE_INTERACTION_WITHOUT_START = (
+        "LIFECYCLE_INTERACTION_WITHOUT_START"
+    )
 
     def validate_records(
         self,
         records: list[dict[str, Any]],
     ) -> list[ValidationIssue]:
-        """Session ごとに通常 Record の生成数と時系列を検証する。"""
+        """Validate lifecycle counts and timestamp relationships."""
         issues: list[ValidationIssue] = []
 
         sessions: dict[str, list[dict[str, Any]]] = {}
         for record in records:
-            session_id = record.get("session_id", "")
+            session_id = record["session_id"]
             sessions.setdefault(session_id, []).append(record)
 
         for session_records in sessions.values():
@@ -146,65 +85,67 @@ class LifecycleValidator:
                 if record.get("correction_of_record_id") is None
             ]
 
-            def record_type(record: dict[str, Any]) -> str | None:
-                record_id = record.get("record_id")
-                if not isinstance(record_id, str):
-                    return None
-                prefix = record_id.split("_", 1)[0]
-                return prefix if prefix in {"R00", "R01", "R02", "R03", "R04"} else None
-
-            by_type: dict[str, list[dict[str, Any]]] = {
-                kind: [
-                    record
-                    for record in normal_records
-                    if record_type(record) == kind
-                ]
-                for kind in ("R00", "R01", "R02", "R03", "R04")
+            records_by_type: dict[str, list[dict[str, Any]]] = {
+                record_type: []
+                for record_type in ("R00", "R01", "R02", "R03", "R04")
             }
 
-            if len(by_type["R00"]) != 1:
+            for record in normal_records:
+                record_id = record["record_id"]
+                record_type = record_id.split("_", 1)[0]
+
+                if record_type in records_by_type:
+                    records_by_type[record_type].append(record)
+
+            r00_records = records_by_type["R00"]
+            r01_records = records_by_type["R01"]
+            r02_records = records_by_type["R02"]
+            r03_records = records_by_type["R03"]
+            r04_records = records_by_type["R04"]
+
+            if len(r00_records) != 1:
                 issues.append(
                     self._create_count_issue(
-                        "R00",
-                        len(by_type["R00"]),
+                        self.LIFECYCLE_R00_COUNT_INVALID,
+                        "通常 R00 は Session 内に1件必要です。",
                     )
                 )
 
-            if len(by_type["R01"]) != 1:
+            if len(r01_records) != 1:
                 issues.append(
                     self._create_count_issue(
-                        "R01",
-                        len(by_type["R01"]),
+                        self.LIFECYCLE_R01_COUNT_INVALID,
+                        "通常 R01 は Session 内に1件必要です。",
                     )
                 )
 
-            if len(by_type["R04"]) > 1:
-                for record in by_type["R04"]:
+            if len(r04_records) > 1:
+                for record in r04_records:
                     issues.append(
                         self._create_count_issue(
-                            "R04",
-                            len(by_type["R04"]),
-                            record_id=record.get("record_id"),
+                            self.LIFECYCLE_R04_COUNT_EXCEEDED,
+                            "通常 R04 は Session 内に最大1件です。",
+                            record_id=record["record_id"],
                         )
                     )
 
-            # R01 が一意に存在しない場合、時系列検証は行わない。
-            if len(by_type["R01"]) != 1:
+            # Timestamp checks require exactly one normal R01.
+            if len(r01_records) != 1:
                 continue
 
-            r01 = by_type["R01"][0]
-            started_at = r01.get("started_at")
-            completed_at = r01.get("completed_at")
+            r01_record = r01_records[0]
+            started_at = r01_record.get("started_at")
+            completed_at = r01_record.get("completed_at")
 
             if completed_at is None:
                 issues.append(
-                    self._create_completed_at_missing_issue(r01)
+                    self._create_completed_at_missing_issue(r01_record)
                 )
 
             started_dt = self._parse_timestamp(started_at)
             completed_dt = self._parse_timestamp(completed_at)
 
-            # R01.started_at <= R01.completed_at
+            # R01.started_at must not be later than R01.completed_at.
             if (
                 started_dt is not None
                 and completed_dt is not None
@@ -212,48 +153,61 @@ class LifecycleValidator:
             ):
                 issues.append(
                     self._create_timestamp_order_issue(
-                        r01,
+                        r01_record,
                         "completed_at",
                     )
                 )
 
-            # R00.created_at <= R01.started_at
-            if started_dt is not None and len(by_type["R00"]) == 1:
-                r00 = by_type["R00"][0]
-                r00_dt = self._parse_timestamp(r00.get("created_at"))
+            # R00.created_at must not be later than R01.started_at.
+            if len(r00_records) == 1 and started_dt is not None:
+                r00_created_dt = self._parse_timestamp(
+                    r00_records[0].get("created_at")
+                )
 
-                if r00_dt is not None and r00_dt > started_dt:
+                if (
+                    r00_created_dt is not None
+                    and r00_created_dt > started_dt
+                ):
                     issues.append(
                         self._create_timestamp_order_issue(
-                            r00,
+                            r00_records[0],
                             "created_at",
                         )
                     )
 
-            # R02/R03 は Session の開始・終了時刻の両方が
-            # 有効な場合に限り検証する。
+            # A Session without started_at cannot contain normal R02/R03.
+            if started_at is None:
+                if r02_records or r03_records:
+                    interaction_record = (
+                        r02_records[0] if r02_records else r03_records[0]
+                    )
+                    issues.append(
+                        self._create_interaction_without_start_issue(
+                            interaction_record
+                        )
+                    )
+
+            # Normal R02/R03 timestamps must be inside the Session interval.
             if started_dt is not None and completed_dt is not None:
-                for kind in ("R02", "R03"):
-                    for record in by_type[kind]:
-                        created_dt = self._parse_timestamp(
-                            record.get("created_at")
+                for record in r02_records + r03_records:
+                    created_dt = self._parse_timestamp(
+                        record.get("created_at")
+                    )
+
+                    if created_dt is None:
+                        continue
+
+                    if not started_dt <= created_dt <= completed_dt:
+                        issues.append(
+                            self._create_timestamp_order_issue(
+                                record,
+                                "created_at",
+                            )
                         )
 
-                        if created_dt is None:
-                            continue
-
-                        if not started_dt <= created_dt <= completed_dt:
-                            issues.append(
-                                self._create_timestamp_order_issue(
-                                    record,
-                                    "created_at",
-                                )
-                            )
-
-            # R04 は started_at の有無に依存せず検証する。
-            # completed_at と evaluated_at が有効な場合に比較する。
+            # R04.evaluated_at must not be earlier than R01.completed_at.
             if completed_dt is not None:
-                for record in by_type["R04"]:
+                for record in r04_records:
                     evaluated_dt = self._parse_timestamp(
                         record.get("evaluated_at")
                     )
@@ -269,54 +223,35 @@ class LifecycleValidator:
                             )
                         )
 
-            # Session が未成立なのに通常 R02/R03 がある場合、
-            # Session ごとに Issue を1件だけ報告する。
-            if started_at is None:
-                interactions = by_type["R02"] + by_type["R03"]
-
-                if interactions:
-                    issues.append(
-                        self._create_interaction_without_start_issue(
-                            interactions[0]
-                        )
-                    )
-
         return issues
 
     @staticmethod
     def _parse_timestamp(value: Any) -> datetime | None:
-        """RFC3339形式のタイムスタンプを解析する。"""
+        """Parse an RFC3339-like timestamp and require timezone awareness."""
         if not isinstance(value, str):
             return None
 
         try:
-            normalized = value.replace("Z", "+00:00")
+            normalized = (
+                value[:-1] + "+00:00"
+                if value.endswith("Z")
+                else value
+            )
             parsed = datetime.fromisoformat(normalized)
 
-            # タイムゾーン情報のない日時は比較に使用しない。
             if parsed.tzinfo is None or parsed.utcoffset() is None:
                 return None
 
             return parsed
-        except (TypeError, ValueError, OverflowError):
+        except (ValueError, TypeError):
             return None
 
     @staticmethod
     def _create_count_issue(
-        record_type: str,
-        actual_count: int,
+        code: str,
+        message: str,
         record_id: str | None = None,
     ) -> ValidationIssue:
-        if record_type == "R00":
-            code = LifecycleValidator.LIFECYCLE_R00_COUNT_INVALID
-            message = f"通常 R00 が1件ではありません (実際: {actual_count}件)"
-        elif record_type == "R01":
-            code = LifecycleValidator.LIFECYCLE_R01_COUNT_INVALID
-            message = f"通常 R01 が1件ではありません (実際: {actual_count}件)"
-        else:
-            code = LifecycleValidator.LIFECYCLE_R04_COUNT_EXCEEDED
-            message = f"通常 R04 が複数存在します (実際: {actual_count}件)"
-
         return ValidationIssue(
             severity=ValidationSeverity.ERROR,
             code=code,
@@ -334,7 +269,7 @@ class LifecycleValidator:
         return ValidationIssue(
             severity=ValidationSeverity.ERROR,
             code=LifecycleValidator.LIFECYCLE_COMPLETED_AT_MISSING,
-            message="R01.completed_at が None です",
+            message="R01.completed_at が None です。",
             record_id=record.get("record_id"),
             field="completed_at",
             source_path=None,
@@ -349,7 +284,7 @@ class LifecycleValidator:
         return ValidationIssue(
             severity=ValidationSeverity.ERROR,
             code=LifecycleValidator.LIFECYCLE_TIMESTAMP_ORDER_INVALID,
-            message=f"{field} の時系列順序が不正です",
+            message=f"{field} の日時が Session の許容範囲外です。",
             record_id=record.get("record_id"),
             field=field,
             source_path=None,
@@ -363,7 +298,10 @@ class LifecycleValidator:
         return ValidationIssue(
             severity=ValidationSeverity.ERROR,
             code=LifecycleValidator.LIFECYCLE_INTERACTION_WITHOUT_START,
-            message="Session 未成立なのに通常 R02/R03 が存在します",
+            message=(
+                "Session.started_at が None であるにもかかわらず、"
+                "通常 R02/R03 が存在します。"
+            ),
             record_id=record.get("record_id"),
             field="started_at",
             source_path=None,
@@ -373,53 +311,54 @@ class LifecycleValidator:
 
 ---
 
-# 5. test_lifecycle_validator.py 完成コード
+## 5. 挿入コード：tests/test_lifecycle_validator.py
 
-対象ファイルの内容を、以下で完全に置き換えること。
+以下をファイル全体として挿入してください。
 
 ```python
-import itertools
 import unittest
 from datetime import datetime, timedelta, timezone
 
 from learning_data.validation.lifecycle_validator import LifecycleValidator
 
 
-_UNSET = object()
-_id_counter = itertools.count(1)
+BASE_TIME = datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc)
+UNSET = object()
 
 
-class RecordHelper:
-    """一意なIDと固定日時を使用するテスト用Record生成ヘルパー。"""
+class TestLifecycleValidator(unittest.TestCase):
 
-    @staticmethod
+    def setUp(self):
+        self.validator = LifecycleValidator()
+        self.counter = 0
+
     def make_record(
-        record_type: str,
-        session_id: str,
-        timestamp: datetime,
+        self,
+        record_type,
+        session_id="session-a",
+        created_at=BASE_TIME,
         *,
+        started_at=UNSET,
+        completed_at=UNSET,
+        evaluated_at=UNSET,
         correction_of_record_id=None,
-        started_at=_UNSET,
-        completed_at=_UNSET,
-    ) -> dict:
-        record_id = f"{record_type}_test_{next(_id_counter)}"
+    ):
+        self.counter += 1
 
         record = {
-            "record_id": record_id,
+            "record_id": f"{record_type}_{session_id}_{self.counter}",
             "session_id": session_id,
             "correction_of_record_id": correction_of_record_id,
+            "created_at": created_at.isoformat(),
         }
 
-        if record_type == "R00":
-            record["created_at"] = timestamp.isoformat()
-
-        elif record_type == "R01":
+        if record_type == "R01":
             actual_started_at = (
-                timestamp if started_at is _UNSET else started_at
+                created_at if started_at is UNSET else started_at
             )
             actual_completed_at = (
-                timestamp + timedelta(hours=2)
-                if completed_at is _UNSET
+                created_at + timedelta(hours=2)
+                if completed_at is UNSET
                 else completed_at
             )
 
@@ -434,395 +373,360 @@ class RecordHelper:
                 else actual_completed_at
             )
 
-        elif record_type in ("R02", "R03"):
-            record["created_at"] = timestamp.isoformat()
-
-        elif record_type == "R04":
-            record["evaluated_at"] = timestamp.isoformat()
+        if record_type == "R04":
+            actual_evaluated_at = (
+                created_at if evaluated_at is UNSET else evaluated_at
+            )
+            record["evaluated_at"] = (
+                actual_evaluated_at.isoformat()
+                if isinstance(actual_evaluated_at, datetime)
+                else actual_evaluated_at
+            )
 
         return record
 
-
-T0 = datetime(2024, 1, 1, 10, 0, tzinfo=timezone.utc)
-
-
-class TestLifecycleValidator(unittest.TestCase):
-
-    def setUp(self):
-        self.validator = LifecycleValidator()
-
-    def make_normal_session(self, session_id="session"):
-        return [
-            RecordHelper.make_record("R00", session_id, T0),
-            RecordHelper.make_record(
-                "R01",
-                session_id,
-                T0 + timedelta(hours=1),
-                completed_at=T0 + timedelta(hours=4),
-            ),
-            RecordHelper.make_record(
-                "R02",
-                session_id,
-                T0 + timedelta(hours=2),
-            ),
-            RecordHelper.make_record(
-                "R03",
-                session_id,
-                T0 + timedelta(hours=3),
-            ),
-            RecordHelper.make_record(
-                "R04",
-                session_id,
-                T0 + timedelta(hours=5),
-            ),
-        ]
-
-    def codes(self, issues):
+    @staticmethod
+    def codes(issues):
         return [issue.code for issue in issues]
 
-    def test_001_normal_session(self):
-        issues = self.validator.validate_records(
-            self.make_normal_session()
-        )
+    def valid_session(self, session_id="session-a"):
+        return [
+            self.make_record("R00", session_id),
+            self.make_record(
+                "R01",
+                session_id,
+                BASE_TIME + timedelta(minutes=10),
+            ),
+        ]
+
+    def test_001_normal_session_without_interactions(self):
+        issues = self.validator.validate_records(self.valid_session())
         self.assertEqual(issues, [])
 
-    def test_002_no_r04(self):
-        records = self.make_normal_session()
-        records = [r for r in records if not r["record_id"].startswith("R04_")]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_003_no_r02_r03(self):
-        records = self.make_normal_session()
+    def test_002_missing_r00(self):
         records = [
-            r for r in records
-            if not r["record_id"].startswith(("R02_", "R03_"))
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_004_r00_missing(self):
-        records = [
-            r for r in self.make_normal_session()
-            if not r["record_id"].startswith("R00_")
-        ]
-        self.assertIn(
-            LifecycleValidator.LIFECYCLE_R00_COUNT_INVALID,
-            self.codes(self.validator.validate_records(records)),
-        )
-
-    def test_005_r00_duplicate(self):
-        records = self.make_normal_session()
-        records.append(
-            RecordHelper.make_record(
-                "R00", "session", T0 + timedelta(minutes=1)
-            )
-        )
-        self.assertIn(
-            LifecycleValidator.LIFECYCLE_R00_COUNT_INVALID,
-            self.codes(self.validator.validate_records(records)),
-        )
-
-    def test_006_r01_missing(self):
-        records = [
-            r for r in self.make_normal_session()
-            if not r["record_id"].startswith("R01_")
-        ]
-        self.assertIn(
-            LifecycleValidator.LIFECYCLE_R01_COUNT_INVALID,
-            self.codes(self.validator.validate_records(records)),
-        )
-
-    def test_007_r01_duplicate(self):
-        records = self.make_normal_session()
-        records.append(
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                completed_at=T0 + timedelta(hours=4),
-            )
-        )
-        self.assertIn(
-            LifecycleValidator.LIFECYCLE_R01_COUNT_INVALID,
-            self.codes(self.validator.validate_records(records)),
-        )
-
-    def test_008_r04_duplicate(self):
-        records = self.make_normal_session()
-        records.append(
-            RecordHelper.make_record(
-                "R04", "session", T0 + timedelta(hours=6)
-            )
-        )
-        issues = self.validator.validate_records(records)
-        self.assertEqual(
-            self.codes(issues).count(
-                LifecycleValidator.LIFECYCLE_R04_COUNT_EXCEEDED
-            ),
-            2,
-        )
-
-    def test_009_multiple_r02_r03_are_allowed(self):
-        records = self.make_normal_session()
-        records.extend([
-            RecordHelper.make_record(
-                "R02", "session", T0 + timedelta(hours=2, minutes=10)
-            ),
-            RecordHelper.make_record(
-                "R03", "session", T0 + timedelta(hours=3, minutes=10)
-            ),
-        ])
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_010_corrected_records_are_excluded_from_counts(self):
-        records = self.make_normal_session()
-        records.append(
-            RecordHelper.make_record(
-                "R02",
-                "session",
-                T0 + timedelta(hours=2),
-                correction_of_record_id="R02_original",
-            )
-        )
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_011_r00_after_started_at(self):
-        records = [
-            RecordHelper.make_record(
-                "R00", "session", T0 + timedelta(hours=2)
-            ),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                completed_at=T0 + timedelta(hours=4),
-            ),
+            self.make_record("R01"),
         ]
         issues = self.validator.validate_records(records)
         self.assertIn(
-            LifecycleValidator.LIFECYCLE_TIMESTAMP_ORDER_INVALID,
+            "LIFECYCLE_R00_COUNT_INVALID",
             self.codes(issues),
         )
-        self.assertEqual(issues[0].field, "created_at")
 
-    def test_012_r02_before_started_at(self):
+    def test_003_duplicate_r00(self):
         records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                completed_at=T0 + timedelta(hours=4),
-            ),
-            RecordHelper.make_record(
-                "R02", "session", T0 + timedelta(minutes=30)
-            ),
+            self.make_record("R00"),
+            self.make_record("R00"),
+            self.make_record("R01"),
         ]
         issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_TIMESTAMP_ORDER_INVALID,
+        self.assertIn(
+            "LIFECYCLE_R00_COUNT_INVALID",
+            self.codes(issues),
         )
 
-    def test_013_r03_after_completed_at(self):
+    def test_004_missing_r01(self):
         records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                completed_at=T0 + timedelta(hours=2),
-            ),
-            RecordHelper.make_record(
-                "R03", "session", T0 + timedelta(hours=3)
-            ),
+            self.make_record("R00"),
         ]
         issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(issues[0].field, "created_at")
-
-    def test_014_r04_before_completed_at(self):
-        records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                completed_at=T0 + timedelta(hours=3),
-            ),
-            RecordHelper.make_record(
-                "R04", "session", T0 + timedelta(hours=2)
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(issues[0].field, "evaluated_at")
-
-    def test_015_completed_at_missing(self):
-        records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                completed_at=None,
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_COMPLETED_AT_MISSING,
+        self.assertIn(
+            "LIFECYCLE_R01_COUNT_INVALID",
+            self.codes(issues),
         )
 
-    def test_016_started_after_completed(self):
+    def test_005_duplicate_r01(self):
         records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
+            self.make_record("R00"),
+            self.make_record("R01"),
+            self.make_record("R01"),
+        ]
+        issues = self.validator.validate_records(records)
+        self.assertIn(
+            "LIFECYCLE_R01_COUNT_INVALID",
+            self.codes(issues),
+        )
+
+    def test_006_zero_r04_is_valid(self):
+        issues = self.validator.validate_records(self.valid_session())
+        self.assertNotIn(
+            "LIFECYCLE_R04_COUNT_EXCEEDED",
+            self.codes(issues),
+        )
+
+    def test_007_one_r04_is_valid(self):
+        records = self.valid_session()
+        records.append(
+            self.make_record(
+                "R04",
+                created_at=BASE_TIME + timedelta(hours=3),
+            )
+        )
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
+
+    def test_008_multiple_r04(self):
+        records = self.valid_session()
+        records.extend([
+            self.make_record(
+                "R04",
+                created_at=BASE_TIME + timedelta(hours=3),
+            ),
+            self.make_record(
+                "R04",
+                created_at=BASE_TIME + timedelta(hours=4),
+            ),
+        ])
+        issues = self.validator.validate_records(records)
+        count_issues = [
+            issue for issue in issues
+            if issue.code == "LIFECYCLE_R04_COUNT_EXCEEDED"
+        ]
+        self.assertEqual(len(count_issues), 2)
+
+    def test_009_completed_at_missing(self):
+        records = [
+            self.make_record("R00"),
+            self.make_record("R01", completed_at=None),
+        ]
+        issues = self.validator.validate_records(records)
+        self.assertIn(
+            "LIFECYCLE_COMPLETED_AT_MISSING",
+            self.codes(issues),
+        )
+
+    def test_010_started_after_completed(self):
+        records = [
+            self.make_record("R00"),
+            self.make_record(
                 "R01",
-                "session",
-                T0 + timedelta(hours=2),
-                completed_at=T0 + timedelta(hours=1),
+                started_at=BASE_TIME + timedelta(hours=3),
+                completed_at=BASE_TIME + timedelta(hours=2),
             ),
         ]
         issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_TIMESTAMP_ORDER_INVALID,
+        self.assertIn(
+            "LIFECYCLE_TIMESTAMP_ORDER_INVALID",
+            self.codes(issues),
         )
-        self.assertEqual(issues[0].field, "completed_at")
 
-    def test_017_unestablished_session_without_interaction(self):
+    def test_011_r00_created_after_session_start(self):
         records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0,
-                started_at=None,
-                completed_at=T0 + timedelta(hours=2),
+            self.make_record(
+                "R00",
+                created_at=BASE_TIME + timedelta(hours=2),
             ),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_018_unestablished_session_with_r02(self):
-        records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
+            self.make_record(
                 "R01",
-                "session",
-                T0,
-                started_at=None,
-                completed_at=T0 + timedelta(hours=2),
-            ),
-            RecordHelper.make_record(
-                "R02", "session", T0 + timedelta(hours=1)
+                started_at=BASE_TIME + timedelta(hours=1),
+                completed_at=BASE_TIME + timedelta(hours=3),
             ),
         ]
         issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_INTERACTION_WITHOUT_START,
+        self.assertIn(
+            "LIFECYCLE_TIMESTAMP_ORDER_INVALID",
+            self.codes(issues),
         )
 
-    def test_019_unestablished_session_with_r03(self):
-        records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0,
-                started_at=None,
-                completed_at=T0 + timedelta(hours=2),
+    def test_012_r02_before_session_start(self):
+        records = self.valid_session()
+        records.append(
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME - timedelta(minutes=1),
+            )
+        )
+        issues = self.validator.validate_records(records)
+        self.assertIn(
+            "LIFECYCLE_TIMESTAMP_ORDER_INVALID",
+            self.codes(issues),
+        )
+
+    def test_013_r02_after_session_completion(self):
+        records = self.valid_session()
+        records.append(
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME + timedelta(hours=3),
+            )
+        )
+        issues = self.validator.validate_records(records)
+        self.assertIn(
+            "LIFECYCLE_TIMESTAMP_ORDER_INVALID",
+            self.codes(issues),
+        )
+
+    def test_014_r03_at_session_boundaries(self):
+        records = self.valid_session()
+        records.extend([
+            self.make_record("R03", created_at=BASE_TIME),
+            self.make_record(
+                "R03",
+                created_at=BASE_TIME + timedelta(hours=2),
             ),
-            RecordHelper.make_record(
-                "R03", "session", T0 + timedelta(hours=1)
+        ])
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
+
+    def test_015_r04_before_completion(self):
+        records = self.valid_session()
+        records.append(
+            self.make_record(
+                "R04",
+                created_at=BASE_TIME + timedelta(hours=1),
+                evaluated_at=BASE_TIME + timedelta(hours=1),
+            )
+        )
+        issues = self.validator.validate_records(records)
+        self.assertIn(
+            "LIFECYCLE_TIMESTAMP_ORDER_INVALID",
+            self.codes(issues),
+        )
+
+    def test_016_r04_after_completion(self):
+        records = self.valid_session()
+        records.append(
+            self.make_record(
+                "R04",
+                created_at=BASE_TIME + timedelta(hours=3),
+                evaluated_at=BASE_TIME + timedelta(hours=3),
+            )
+        )
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
+
+    def test_017_interaction_without_session_start(self):
+        records = [
+            self.make_record("R00"),
+            self.make_record("R01", started_at=None),
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME + timedelta(hours=1),
             ),
         ]
         issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_INTERACTION_WITHOUT_START,
+        self.assertIn(
+            "LIFECYCLE_INTERACTION_WITHOUT_START",
+            self.codes(issues),
         )
+
+    def test_018_no_interaction_without_session_start_is_valid(self):
+        records = [
+            self.make_record("R00"),
+            self.make_record("R01", started_at=None),
+        ]
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
+
+    def test_019_corrected_records_are_excluded(self):
+        records = self.valid_session()
+        records.extend([
+            self.make_record(
+                "R00",
+                created_at=BASE_TIME + timedelta(days=1),
+                correction_of_record_id="R00_original",
+            ),
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME + timedelta(days=1),
+                correction_of_record_id="R02_original",
+            ),
+        ])
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
 
     def test_020_sessions_are_independent(self):
-        records = self.make_normal_session("session_A")
+        records = [
+            self.make_record("R00", "session-a"),
+            self.make_record(
+                "R01",
+                "session-a",
+                BASE_TIME + timedelta(minutes=10),
+            ),
+            self.make_record("R01", "session-b"),
+        ]
+        issues = self.validator.validate_records(records)
+
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(
+            issues[0].code,
+            "LIFECYCLE_R00_COUNT_INVALID",
+        )
+
+    def test_021_input_order_does_not_affect_validation(self):
+        records = [
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME + timedelta(hours=1),
+            ),
+            self.make_record(
+                "R03",
+                created_at=BASE_TIME + timedelta(hours=2),
+            ),
+            self.make_record("R00"),
+            self.make_record(
+                "R01",
+                BASE_TIME + timedelta(minutes=10),
+            ),
+            self.make_record(
+                "R04",
+                created_at=BASE_TIME + timedelta(hours=3),
+            ),
+        ]
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
+
+    def test_022_invalid_timestamp_is_not_compared(self):
+        records = [
+            self.make_record("R00"),
+            self.make_record("R01"),
+            {
+                "record_id": "R02_invalid",
+                "session_id": "session-a",
+                "correction_of_record_id": None,
+                "created_at": "invalid-timestamp",
+            },
+        ]
+        issues = self.validator.validate_records(records)
+        self.assertEqual(issues, [])
+
+    def test_023_multiple_interactions_inside_session(self):
+        records = self.valid_session()
         records.extend([
-            RecordHelper.make_record(
-                "R01", "session_B", T0
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME + timedelta(minutes=30),
+            ),
+            self.make_record(
+                "R03",
+                created_at=BASE_TIME + timedelta(hours=1),
+            ),
+            self.make_record(
+                "R02",
+                created_at=BASE_TIME + timedelta(hours=1, minutes=30),
             ),
         ])
         issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_R00_COUNT_INVALID,
-        )
+        self.assertEqual(issues, [])
 
-    def test_021_jsonl_order_does_not_affect_validation(self):
-        records = self.make_normal_session()
-        shuffled = [records[2], records[3], records[4], records[0], records[1]]
-        self.assertEqual(self.validator.validate_records(shuffled), [])
+    def test_024_timezone_offsets_are_compared_correctly(self):
+        start = datetime.fromisoformat("2026-12-23T10:00:00+00:00")
+        completion = datetime.fromisoformat("2026-12-23T13:00:00+00:00")
+        interaction = datetime.fromisoformat("2026-12-23T12:00:00+02:00")
 
-    def test_022_r04_is_checked_when_started_at_is_none(self):
         records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
+            self.make_record("R00", created_at=start),
+            self.make_record(
                 "R01",
-                "session",
-                T0,
-                started_at=None,
-                completed_at=T0 + timedelta(hours=3),
+                created_at=start,
+                started_at=start,
+                completed_at=completion,
             ),
-            RecordHelper.make_record(
-                "R04", "session", T0 + timedelta(hours=2)
-            ),
+            self.make_record("R02", created_at=interaction),
         ]
-        issues = self.validator.validate_records(records)
-        self.assertEqual(len(issues), 1)
-        self.assertEqual(
-            issues[0].code,
-            LifecycleValidator.LIFECYCLE_TIMESTAMP_ORDER_INVALID,
-        )
-        self.assertEqual(issues[0].field, "evaluated_at")
 
-    def test_023_completed_at_none_does_not_cause_unbound_variable(self):
-        records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0,
-                completed_at=None,
-            ),
-            RecordHelper.make_record(
-                "R02", "session", T0 + timedelta(minutes=30)
-            ),
-        ]
         issues = self.validator.validate_records(records)
-        self.assertIn(
-            LifecycleValidator.LIFECYCLE_COMPLETED_AT_MISSING,
-            self.codes(issues),
-        )
-
-    def test_024_corrected_r01_is_excluded_from_normal_count(self):
-        records = [
-            RecordHelper.make_record("R00", "session", T0),
-            RecordHelper.make_record(
-                "R01",
-                "session",
-                T0 + timedelta(hours=1),
-                correction_of_record_id="R01_original",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn(
-            LifecycleValidator.LIFECYCLE_R01_COUNT_INVALID,
-            self.codes(issues),
-        )
+        self.assertEqual(issues, [])
 
 
 if __name__ == "__main__":
@@ -831,16 +735,22 @@ if __name__ == "__main__":
 
 ---
 
-# 6. 完了報告
+## 6. 完了条件
 
-作業終了時は、次の項目を分けて報告すること。
+以下を満たした場合のみ完了と報告してください。
 
-1. 対象2ファイルの全行削除が成功したか。
-2. 完成コードの挿入が成功したか。
-3. 再読込によって内容を確認できたか。
-4. 対象テストの実行結果。
-5. 全テストの実行結果。
-6. `git_diff`で確認した変更ファイル一覧。
-7. 未実施項目・エラー・未解決事項。
+- `learning_data/validation/lifecycle_validator.py` に指定コード全文が挿入されている。
+- `tests/test_lifecycle_validator.py` に指定コード全文が挿入されている。
+- 両ファイルを再読込し、挿入内容が確認できている。
+- 指定外のファイルを変更していない。
 
-**重要：Toolの呼び出し要求を発行しただけで、ファイル編集が完了したと報告してはならない。実際の再読込結果とテスト結果に基づいて報告すること。**
+テストは実行しないでください。テスト実行はユーザーが行います。
+
+## 7. 最終報告
+
+以下の4項目だけを報告してください。
+
+1. 1つ目のファイルの挿入結果
+2. 2つ目のファイルの挿入結果
+3. 再読込による確認結果
+4. 未完了作業またはエラーの有無
