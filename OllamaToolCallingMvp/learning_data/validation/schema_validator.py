@@ -63,7 +63,12 @@ class SchemaValidator:
         return None
     
     def _generate_field(self, absolute_path: list[Any]) -> str | None:
-        """ValidationError.absolute_path を文字列に変換する。"""
+        """ValidationError.absolute_path を文字列に変換する。
+        
+        jsonschemaのValidationError.absolute_pathはdequeとして提供されます。
+        今回の実装は反復処理と真偽値判定だけなので、実行時に直ちに問題になるものではありません。
+        ただし、型注釈は実際の値の型と一致していません。
+        """
         if not absolute_path:
             return None
         
