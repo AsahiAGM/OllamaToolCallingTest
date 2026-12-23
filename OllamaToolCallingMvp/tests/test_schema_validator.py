@@ -206,3 +206,6 @@ class TestSchemaValidator(unittest.TestCase):
             self.assertIsInstance(issue.message, str)
             self.assertNotEqual(issue.message, "")
 
+            # issueが空
+            self.assertEqual(len(issues), 2)
+
