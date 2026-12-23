@@ -1,499 +1,570 @@
-# Day11：ReferenceValidatorの参照検査仕上げと境界条件テスト追加
+# Day12：LifecycleValidatorの最小実装
+## R00〜R04の生成数・時系列検証
 
-## 1. 目的
+## 1. 作業目的
 
-既存の `ReferenceValidator` 実装を対象に、Day10で実装した参照検査の仕様を維持しながら、Day11で指定する境界条件の不足を修正してください。
+`LifecycleValidator`を実装してください。
 
-今回の作業は、ReferenceValidatorの全面的な再実装ではありません。
+今回の実装目的は、Session単位で以下を検証することです。
 
-既存の22テストを維持し、追加の6テスト（Test 23〜28）を実装してください。
+1. R00〜R04の通常レコード生成数
+2. Sessionの開始・終了日時と各Recordの時系列整合性
+3. Sessionが成立していない場合に、通常R02/R03が生成されていないこと
 
-特に、以下の点を重点的に確認・修正します。
+今回の実装範囲は上記に限定します。
 
-1. 複数段階のCorrection履歴が正常に成立すること。
-2. Record TypeやSessionの不一致があっても、Correctionの分岐を検出できること。
-3. 異なるSessionのR02/R03チェーンが互いに干渉しないこと。
-4. Corrected R02/R03が通常のR02/R03チェーンに混入しないこと。
-5. 通常チェーンがCorrection Recordを参照した場合に、順序違反を検出できること。
-
-設計判断はすべて本プロンプトで確定しています。独自の仕様追加や解釈変更は行わないでください。
+設計判断は本プロンプト内で確定しています。独自の仕様追加、既存仕様の変更、不要な抽象化は行わないでください。
 
 ---
 
-## 2. 作業対象と参照制限
+## 2. 作業対象ファイル
 
-### 2.1 作業対象ファイル
+変更を許可するファイルは、以下の2つだけです。
 
-以下の2ファイルだけを変更対象とします。
+- `learning_data/validation/lifecycle_validator.py`
+- `tests/test_lifecycle_validator.py`
 
-- `learning_data/validation/reference_validator.py`
-- `tests/test_reference_validator.py`
+両ファイルは既に存在していますが、現在の内容は空です。
 
-両ファイルは既に存在し、内容も存在する既存ファイルです。
+新規ファイルの作成ではありません。
 
-新規ファイルではありません。
+### 2.1 ファイル状態に応じたTool選択
 
-### 2.2 読み取り可能なファイル
+編集開始前に、対象2ファイルの状態を確認してください。
 
-読み取りを許可するファイルも、上記2ファイルだけです。
+- ファイルが存在しない場合：今回は作業対象ファイルが存在しないという想定と異なるため、勝手に新規作成せず停止して報告する。
+- ファイルが存在し、内容が空の場合：`create_file`を使用せず、空ファイルへの挿入に対応する編集Toolを使用する。
+- ファイルが存在し、内容がある場合：既存内容を読み取ってから適切な編集Toolを選択する。
 
-作業開始時に、まず次の順序で確認してください。
+今回は両ファイルが空であることを前提としています。
 
-1. `learning_data/validation/reference_validator.py` を読み取る。
-2. `tests/test_reference_validator.py` を読み取る。
-3. 既存の実装とTest 01〜22を確認する。
-4. 本プロンプトに記載した仕様と照合する。
+`create_file`は使用禁止です。
 
-**README、Schedule、Dataset.md、OCA-Learning-Data-Schema.md、Schema JSON、他のPythonファイルなど、対象外ファイルを読み取ってはいけません。**
-
-必要な設計仕様は本プロンプトにすべて記載しています。
-
-### 2.3 変更禁止事項
-
-以下は禁止します。
-
-- 新規ファイルの作成
-- 上記2ファイル以外の変更
-- `validation_report.py` の変更
-- `schema_validator.py` の変更
-- JSON Schemaの変更
-- 外部ライブラリの追加
-- 公開APIの変更
-- Git add / commit / push
-- 指示されていない機能の追加
-- 既存テストの削除、弱体化、期待値の変更
+使用予定のToolが対象状態に対応しているか、Toolの説明・引数仕様を確認してから実行してください。
 
 ---
 
-## 3. 維持する公開仕様
+## 3. 変更禁止事項
 
-既存の公開APIを維持してください。
+以下を厳守してください。
+
+- 指定された2ファイル以外を変更しない。
+- 新規ファイルを作成しない。
+- README、Schedule、Dataset、Schema文書を読み込まない。
+- 指定されていないPythonファイルを読み込まない。
+- `validation_report.py`を変更しない。
+- `reference_validator.py`を変更しない。
+- JSON Schemaを変更しない。
+- 外部ライブラリを追加しない。
+- テスト実行用スクリプトを作成しない。
+- Git add / commit / pushを実行しない。
+- LifecycleValidatorの責務を超える機能を追加しない。
+
+今回必要な設計情報と実装仕様は、このプロンプトに記載されています。
+
+他のファイルを参照して仕様を推測する必要はありません。
+
+---
+
+## 4. 既存インターフェース
+
+### 4.1 ValidationIssue
+
+既存の`ValidationIssue`および`ValidationSeverity`を使用してください。
+
+インポートは以下のとおりです。
 
 ```python
-ReferenceValidator.validate_records(
-    records: list[dict[str, Any]]
-) -> list[ValidationIssue]
+from learning_data.validation.validation_report import (
+    ValidationIssue,
+    ValidationSeverity,
+)
 ```
 
-以下も変更しないでください。
-
-- `ValidationIssue` と `ValidationSeverity` の利用方法
-- 既存のエラーコード
-- 既存の戻り値形式
-- `ReferenceValidator` の公開インターフェース
-
-使用するエラーコードは次のとおりです。
-
-- `DUPLICATE_RECORD_ID`
-- `REFERENCE_NOT_FOUND`
-- `REFERENCE_TYPE_MISMATCH`
-- `REFERENCE_SESSION_MISMATCH`
-- `REFERENCE_ORDER_INVALID`
-- `CORRECTION_SELF_REFERENCE`
-- `CORRECTION_CYCLE`
-- `MULTIPLE_CORRECTIONS`
-
-各Issueは原則として次の形式を維持してください。
-
-- severity: `ValidationSeverity.ERROR`
-- record_id: 違反を検出したRecordのID
-- field: `previous_record_id` または `correction_of_record_id`
-- source_path: `None`
-- line_number: `None`
-
-同一Record・同一フィールド・同一違反を重複報告しないでください。
-
-また、`validate_records()` を複数回呼び出した場合、前回の呼び出しで生成したIssueが次回の結果に混入してはいけません。
-
----
-
-## 4. ReferenceValidatorの検査仕様
-
-### 4.1 previous_record_id
-
-対象は通常のR02/R03 Recordです。
-
-R02とR03は同一の通常チェーンを構成します。
-
-#### 基本ルール
-
-1. Session内の最初の通常R02/R03は `previous_record_id = None`。
-2. 2件目以降は、直前の通常R02/R03を参照する。
-3. 参照先Recordが存在すること。
-4. 参照先がR02またはR03であること。
-5. 参照先と参照元のSessionが一致すること。
-6. 参照先が現在のRecordより前に存在すること。
-7. Sessionごとに独立したチェーンを構成すること。
-
-#### Correctionとの関係
-
-CorrectionされたR02/R03は通常チェーンに含めません。
-
-Correction Recordは通常チェーンの順序を変更しません。
-
-したがって、通常Record AをCorrectionしたRecord Bが存在しても、次の通常Record CはAを参照します。
-
-Bを通常チェーンの直前Recordとして扱ってはいけません。
-
-#### 順序の判断
-
-UUIDv7やRecord作成日時から順序を推測してはいけません。
-
-入力された `records` の順序を使用してください。
-
----
-
-### 4.2 correction_of_record_id
-
-CorrectionはR00〜R04のすべてのRecord Typeで許可されています。
-
-#### 基本ルール
-
-1. 通常Recordは `correction_of_record_id = None`。
-2. Correction Recordは修正対象のRecord IDを参照する。
-3. 参照先Recordが存在すること。
-4. 参照先と参照元のRecord Typeが一致すること。
-5. 参照先と参照元のSessionが一致すること。
-6. 自己参照は禁止。
-7. 循環参照は禁止。
-8. 元RecordはRawData上に残す。
-9. 1つのRecordに対して直接CorrectionできるRecordは最大1件。
-10. 複数段階のCorrectionは許可する。
-
-#### Correction履歴
-
-次のような直線的なCorrection履歴は正常です。
-
-```text
-A（Original）
-|
-v
-B（Correction of A）
-|
-v
-C（Correction of B）
-```
-
-CはAではなく、直前のCorrectionであるBを参照します。
-
-次のような分岐は禁止です。
-
-```text
-       A（Original）
-       /          \
-      v            v
-B（Correction）  C（Correction）
-```
-
-Aを直接参照するCorrectionは最大1件です。
-
----
-
-## 5. Day11で重点的に修正する処理
-
-### 5.1 Correction分岐検出の処理
-
-今回の重要な修正対象です。
-
-Correctionの分岐検出は、参照先のRecord TypeやSessionが一致しているかどうかとは独立して実行してください。
-
-例えば、次の状態を考えます。
-
-```text
-A: R00 / Session-A
-
-B: R00 / Session-A / correction_of_record_id = A
-C: R01 / Session-A / correction_of_record_id = A
-```
-
-CはAとRecord Typeが異なるため、`REFERENCE_TYPE_MISMATCH` になります。
-
-しかし、CもAを直接参照しているCorrection Recordです。
-
-したがって、BとCの両方に `MULTIPLE_CORRECTIONS` を報告しなければなりません。
-
-Record Typeの不一致を理由に、分岐検出対象からCを除外してはいけません。
-
-Session不一致についても同様です。
-
-### 5.2 データ構造と処理順序
-
-分岐検出を正しく行うため、以下の処理順序を守ってください。
-
-#### Step 1：Record IDの出現回数を集計する
-
-入力Recordを走査し、Record IDごとの出現回数を集計してください。
-
-同一IDが複数存在する場合は、既存仕様に従って `DUPLICATE_RECORD_ID` を報告します。
-
-重複IDは参照先を一意に特定できないため、Correction分岐検出の対象として使用しないでください。
-
-#### Step 2：一意なRecord IDのインデックスを構築する
-
-Record IDをキー、Recordを値とする辞書を構築してください。
-
-ただし、出現回数が1件のRecordだけを登録してください。
-
-重複IDを持つRecordを辞書に上書き登録してはいけません。
-
-#### Step 3：Correctionの参照関係を収集する
-
-入力Recordを走査し、`correction_of_record_id` が `None` ではないRecordを確認してください。
-
-次の条件を満たす参照だけを分岐検出用のデータ構造に登録してください。
-
-- 参照先Record IDが存在する。
-- 参照先Record IDの出現回数が1件である。
-- 参照元Record IDの出現回数が1件である。
-
-**この段階ではRecord TypeとSessionの一致を登録条件に含めないでください。**
-
-参照先が存在し、参照元と参照先を一意に識別できるなら、直接参照関係として登録します。
-
-例えば、以下のような辞書を使用できます。
+`ValidationIssue`を生成するときは、以下の値を設定してください。
+
+| フィールド | 設定値 |
+|---|---|
+| severity | `ValidationSeverity.ERROR` |
+| code | 本プロンプトで指定するエラーコード |
+| message | 違反内容 |
+| record_id | 違反対象のRecord ID。特定できない場合はNone |
+| field | 問題となったフィールド名 |
+| source_path | None |
+| line_number | None |
+
+`validation_report.py`の変更は禁止です。
+
+### 4.2 LifecycleValidator
+
+以下のAPIを実装してください。
 
 ```python
-correction_children: dict[str, list[str]]
+from typing import Any
+
+class LifecycleValidator:
+
+    def validate_records(
+        self,
+        records: list[dict[str, Any]],
+    ) -> list[ValidationIssue]:
+        ...
 ```
 
-- Key: 参照先Record ID
-- Value: そのRecordを直接参照するCorrection Record IDのリスト
+入力は、L1 SchemaValidatorおよびL2 ReferenceValidatorによる検証を通過したRecord群を想定します。
 
-#### Step 4：CorrectionのType・Session検査を行う
+したがって、今回の責務はL3 Lifecycle検証です。
 
-分岐検出用データ構造への登録とは独立して、以下を検査してください。
+以下は実装しないでください。
 
-- 参照先が存在しない場合：`REFERENCE_NOT_FOUND`
-- Record Typeが異なる場合：`REFERENCE_TYPE_MISMATCH`
-- Sessionが異なる場合：`REFERENCE_SESSION_MISMATCH`
-- 自己参照の場合：`CORRECTION_SELF_REFERENCE`
+- JSON Schemaの再検証
+- Record IDの参照先存在確認
+- Session IDの参照整合性確認
+- `previous_record_id`の順序チェーン検証
+- Correctionの参照関係検証
 
-各違反は該当するRecordに報告します。
-
-Type不一致やSession不一致があっても、Step 3で登録済みの直接参照関係を削除してはいけません。
-
-#### Step 5：Correction分岐を検出する
-
-`correction_children` を走査してください。
-
-1つの参照先Recordに対して、直接参照するCorrection Recordが2件以上存在する場合は分岐です。
-
-その場合、直接参照しているCorrection Recordすべてに `MULTIPLE_CORRECTIONS` を報告してください。
-
-Issueの `record_id` は、分岐を構成する各Correction RecordのIDとします。
-
-`field` は `correction_of_record_id` とします。
-
-Type不一致やSession不一致のIssueが既に存在する場合でも、分岐Issueを省略してはいけません。
-
-#### Step 6：循環参照を検出する
-
-既存の循環参照検出処理を維持してください。
-
-循環参照の検出結果が同一違反について重複しないようにしてください。
-
-再帰処理を使用する場合は、入力サイズに対する再帰深度の問題も考慮してください。
-
-ただし、今回の作業で循環検出アルゴリズム全体を不要に変更しないでください。
+これらは既存の別Validatorの責務です。
 
 ---
 
-## 6. 追加するテスト（Test 23〜28）
+## 5. Recordの分類とSession単位の処理
 
-既存Test 01〜22は削除・変更せず、以下の6テストを追加してください。
+### 5.1 Record種別
 
-### Test 23：複数段階のCorrection履歴
+`record_id`の先頭部分からRecord種別を取得してください。
 
-入力：
-
-```text
-A: R00 / Session-A / correction_of_record_id = None
-B: R00 / Session-A / correction_of_record_id = A
-C: R00 / Session-A / correction_of_record_id = B
-```
-
-期待結果：
-
-- Issueは0件。
-- A → B → Cの直線的なCorrection履歴が正常と判定される。
-
-### Test 24：Record Type不一致を含むCorrection分岐
-
-入力：
+例：
 
 ```text
-A: R00 / Session-A / correction_of_record_id = None
-B: R00 / Session-A / correction_of_record_id = A
-C: R01 / Session-A / correction_of_record_id = A
+R00_<UUIDv7> → R00
+R01_<UUIDv7> → R01
+R02_<UUIDv7> → R02
+R03_<UUIDv7> → R03
+R04_<UUIDv7> → R04
 ```
 
-期待結果：
+`record_type`という独立フィールドは存在しない前提です。
 
-- Cに `REFERENCE_TYPE_MISMATCH`。
-- Bに `MULTIPLE_CORRECTIONS`。
-- Cに `MULTIPLE_CORRECTIONS`。
-- 同一Issueの重複報告はない。
+### 5.2 Session単位のグループ化
 
-### Test 25：Session不一致を含むCorrection分岐
+Recordは`session_id`でグループ化してください。
 
-入力：
+入力に複数Sessionが含まれている場合、それぞれ独立して検証してください。
 
-```text
-A: R00 / Session-A / correction_of_record_id = None
-B: R00 / Session-A / correction_of_record_id = A
-C: R00 / Session-B / correction_of_record_id = A
-```
+あるSessionのRecordや検証結果を、別Sessionの検証に混入させてはいけません。
 
-期待結果：
+### 5.3 通常Recordと修正版Record
 
-- Cに `REFERENCE_SESSION_MISMATCH`。
-- Bに `MULTIPLE_CORRECTIONS`。
-- Cに `MULTIPLE_CORRECTIONS`。
-- 同一Issueの重複報告はない。
+以下の条件で分類してください。
 
-### Test 26：複数Sessionの独立した通常チェーン
+- `correction_of_record_id is None`：通常Record
+- `correction_of_record_id is not None`：修正版Record
 
-入力：
+今回のLifecycle検証では、生成数および時系列の検証対象を通常Recordに限定します。
 
-```text
-A: R02 / Session-A / previous_record_id = None
-B: R03 / Session-A / previous_record_id = A
+修正版Recordは、通常Recordの生成数に含めません。
 
-C: R02 / Session-B / previous_record_id = None
-D: R03 / Session-B / previous_record_id = C
-```
-
-期待結果：
-
-- Issueは0件。
-- Session-AとSession-Bのチェーンが独立して検査される。
-
-### Test 27：Corrected R02/R03の通常チェーンからの除外
-
-入力：
-
-```text
-A: R02 / Session-A / previous_record_id = None
-B: R02 / Session-A / correction_of_record_id = A
-C: R03 / Session-A / previous_record_id = A
-```
-
-期待結果：
-
-- Issueは0件。
-- Bは通常チェーンに含まれない。
-- CはAを直前の通常Recordとして正しく参照する。
-
-### Test 28：通常チェーンからCorrection Recordを参照した場合
-
-入力：
-
-```text
-A: R02 / Session-A / previous_record_id = None
-B: R02 / Session-A / correction_of_record_id = A
-C: R03 / Session-A / previous_record_id = B
-```
-
-期待結果：
-
-- Cに `REFERENCE_ORDER_INVALID`。
-- BはCorrection Recordであり、通常チェーンの直前Recordとして扱われない。
-- Cが参照すべき直前の通常RecordはAである。
+修正版Recordの日時についても、今回の時系列検証対象に含めません。
 
 ---
 
-## 7. 実装手順
+## 6. 通常Recordの生成数検証
 
-以下の順序で作業してください。
+Sessionごとの通常Record生成数は以下のとおりです。
 
-1. 指定された2ファイルだけを読み取る。
-2. ReferenceValidatorの既存処理とTest 01〜22を確認する。
-3. 本プロンプトの仕様と既存実装を照合する。
-4. Correction分岐検出処理を確認し、必要な修正を行う。
-5. Test 23〜28を追加する。
-6. 既存Test 01〜22が維持されていることを確認する。
-7. 編集した2ファイルを必ず再読込する。
-8. 再読込した内容から、編集内容とテストの追加を確認する。
-9. 変更対象が指定した2ファイルだけであることを確認する。
+| Record | 許容される通常Record数 |
+|---|---:|
+| R00 | 必ず1件 |
+| R01 | 必ず1件 |
+| R02 | 0件以上 |
+| R03 | 0件以上 |
+| R04 | 0件または1件 |
 
-### Tool使用上の注意
+### 6.1 R00
 
-対象ファイルは既存ファイルです。
+通常R00はSessionごとに必ず1件です。
 
-`create_file` を使用してはいけません。
+- 0件：エラー
+- 1件：正常
+- 2件以上：エラー
 
-編集前にファイル状態を確認し、既存ファイルへの編集に対応したToolを使用してください。
+### 6.2 R01
 
-Toolの引数や必須パラメータを確認せずに実行してはいけません。
+通常R01はSessionごとに必ず1件です。
 
-Tool実行が失敗した場合は、エラー内容を確認し、原因を判断してください。
+- 0件：エラー
+- 1件：正常
+- 2件以上：エラー
 
-同じToolと引数を無条件に繰り返してはいけません。
+### 6.3 R02 / R03
 
-代替Toolを使用する場合は、そのToolが実際に利用可能であり、目的の編集に対応していることを確認してください。
+通常R02およびR03は0件以上を許容します。
 
-適切な編集手段がない場合は、推測で作業を続けず停止して報告してください。
+SessionがLLM呼び出しやInterpretationの生成に到達しなかった場合、0件でも正常です。
 
-Toolの成功応答だけで編集完了と判断せず、必ず対象ファイルを再読込してください。
+生成数の上限・下限によるエラーを設定しないでください。
 
----
+### 6.4 R04
 
-## 8. 検証と完了条件
+通常R04は最大1件です。
 
-以下を完了条件とします。
+- 0件：正常。最終評価未実施を意味する。
+- 1件：正常
+- 2件以上：エラー
 
-### 実装確認
-
-- 既存の公開APIが維持されている。
-- 既存のエラーコードとIssue形式が維持されている。
-- CorrectionのType不一致・Session不一致と分岐検出が独立している。
-- 複数段階のCorrection履歴を許可する。
-- 通常R02/R03チェーンとCorrection Recordが分離されている。
-- Sessionごとに独立して通常チェーンを検査する。
-- 同一違反を重複報告しない。
-- `validate_records()` の呼び出し間でIssueが残留しない。
-
-### テスト確認
-
-- Test 01〜22が維持されている。
-- Test 23〜28が追加されている。
-- 合計28テストが存在する。
-- 既存テストの期待結果を変更していない。
-
-Pythonのテスト実行環境・実行Toolが利用できない場合、テストを実行したと報告してはいけません。
-
-その場合は、テストコードの追加と再読込による確認までを実施し、実行は未実施と明記してください。
-
-### ファイル確認
-
-- `reference_validator.py` を編集後に再読込した。
-- `test_reference_validator.py` を編集後に再読込した。
-- 両ファイルの内容が意図した実装・テストと一致している。
-- 指定外ファイルに変更を加えていない。
+R04が存在しないことをエラーにしてはいけません。
 
 ---
 
-## 9. 最終報告
+## 7. エラーコードとIssue生成規則
 
-作業終了後、次の項目を分けて報告してください。
+以下のエラーコードを使用してください。
 
-1. **変更ファイル**
-   - 実際に変更したファイルパス
-2. **実装内容**
-   - 修正した処理とその内容
-3. **追加テスト**
-   - Test 23〜28の追加状況
-   - Test 01〜22の維持確認
-4. **再読込確認**
-   - 編集後の2ファイルを再読込したか
-5. **テスト実行**
-   - 実行した場合はコマンドと実際の結果
-   - 未実行の場合は未実行と明記
-6. **未解決事項**
-   - 実装できなかった項目、確認できなかった項目、Toolエラーなど
+| Code | 発生条件 | field |
+|---|---|---|
+| `LIFECYCLE_R00_COUNT_INVALID` | 通常R00が1件ではない | `record_id` |
+| `LIFECYCLE_R01_COUNT_INVALID` | 通常R01が1件ではない | `record_id` |
+| `LIFECYCLE_R04_COUNT_EXCEEDED` | 通常R04が2件以上 | `record_id` |
+| `LIFECYCLE_COMPLETED_AT_MISSING` | R01.completed_atがNone | `completed_at` |
+| `LIFECYCLE_TIMESTAMP_ORDER_INVALID` | Session内の時系列が不正 | 該当フィールド |
+| `LIFECYCLE_INTERACTION_WITHOUT_START` | Session未成立なのに通常R02/R03が存在 | `started_at` |
 
-実施していない操作や検証を、完了したと報告してはいけません。
+### 7.1 生成数違反
+
+生成数違反のmessageには、以下を含めてください。
+
+- 対象Record種別
+- 実際の件数
+- 必要な件数または許容範囲
+
+不足の場合、対象Recordが存在しないため`record_id=None`としてください。
+
+重複の場合、重複した各Recordを識別できるように、それぞれのIssueに該当RecordのIDを設定してください。
+
+### 7.2 重複Issueの防止
+
+同じ違反を重複して報告してはいけません。
+
+必要であれば、既に報告した違反を管理する集合を使用してください。
+
+ただし、異なるRecordで発生した独立した違反は、それぞれ報告してください。
+
+---
+
+## 8. 時系列検証
+
+### 8.1 使用する日時フィールド
+
+| Record | 日時フィールド |
+|---|---|
+| R00 | `created_at` |
+| R01 | `started_at`, `completed_at` |
+| R02 | `created_at` |
+| R03 | `created_at` |
+| R04 | `evaluated_at` |
+
+日時はRFC3339形式のISO 8601文字列で、タイムゾーン情報を持つ前提です。
+
+日時比較にはPython標準ライブラリの`datetime`を使用してください。
+
+日時文字列をそのまま比較してはいけません。
+
+外部ライブラリは追加しないでください。
+
+### 8.2 R00とSession開始日時
+
+R00の`created_at`は、Session成立日時であるR01の`started_at`以前でなければなりません。
+
+```text
+R00.created_at <= R01.started_at
+```
+
+R01.started_atがNoneの場合、この比較は実行しないでください。
+
+### 8.3 Session実行中のR02 / R03
+
+通常R02および通常R03の`created_at`は、Session開始後かつ終了以前でなければなりません。
+
+```text
+R01.started_at <= R02.created_at <= R01.completed_at
+R01.started_at <= R03.created_at <= R01.completed_at
+```
+
+`started_at`がNoneの場合、通常R02/R03が1件でも存在すれば、`LIFECYCLE_INTERACTION_WITHOUT_START`を報告してください。
+
+この条件では、通常R02/R03ごとに重複Issueを発生させず、Session単位で1件報告してください。
+
+### 8.4 R04
+
+R04はSession終了後に生成されます。
+
+以下を満たす必要があります。
+
+```text
+R01.completed_at <= R04.evaluated_at
+```
+
+Session終了前の評価日時を持つ通常R04は、`LIFECYCLE_TIMESTAMP_ORDER_INVALID`を報告してください。
+
+### 8.5 R01の終了日時
+
+R01.completed_atは確定保存時に必ず値を持たなければなりません。
+
+Noneの場合は`LIFECYCLE_COMPLETED_AT_MISSING`を報告してください。
+
+`started_at`と`completed_at`の両方が存在する場合、次を満たす必要があります。
+
+```text
+R01.started_at <= R01.completed_at
+```
+
+逆転している場合は`LIFECYCLE_TIMESTAMP_ORDER_INVALID`を報告してください。
+
+### 8.6 時系列検証の対象外
+
+以下は今回検証しません。
+
+- 修正版R00〜R04の日時
+- Git Commit SHAの整合性
+- `baseline_commit_sha`とSession状態の整合性
+- `final_commit_sha`とSession状態の整合性
+- Tool Callingの完了状態
+- R02/R03の`previous_record_id`による順序
+
+修正版RecordはSession終了後に生成される可能性があります。
+
+修正版Recordの`created_at`をSession実行期間内に制限してはいけません。
+
+---
+
+## 9. JSONL上の行順に関する禁止事項
+
+R00とR01はSession終了時に確定・保存されます。
+
+一方、R02とR03はSession実行中に生成・保存されます。
+
+そのため、JSONL上の行順はLifecycle上の生成時系列と一致するとは限りません。
+
+以下の判定は禁止します。
+
+- R00がJSONLの先頭に存在することを要求する。
+- R01がR00の直後に存在することを要求する。
+- R02/R03よりR00/R01が先に並ぶことを要求する。
+- R04がJSONLの最終行に存在することを要求する。
+
+時系列検証は、各Recordの日時フィールドを使用してください。
+
+R02/R03同士の順序は、ReferenceValidatorの責務です。
+
+---
+
+## 10. 実装アルゴリズム
+
+以下の処理順序で実装してください。
+
+1. `issues`を空リストで初期化する。
+2. 重複Issue防止用の集合を初期化する。
+3. 入力Recordを`session_id`単位でグループ化する。
+4. 各Sessionについて、Recordを通常Recordと修正版Recordに分類する。
+5. 通常Recordだけを対象にR00〜R04の件数を集計する。
+6. R00、R01、R04の生成数を検証する。
+7. 通常R01が1件存在するSessionについて、開始・終了日時を検証する。
+8. R00、通常R02/R03、通常R04の日時をR01の開始・終了日時と比較する。
+9. 全Sessionの検証終了後、すべてのIssueを返す。
+
+### 10.1 処理上の注意
+
+- 最初のエラーで処理を打ち切らない。
+- 同一Sessionに複数の違反がある場合、可能な限りすべて報告する。
+- R00またはR01が欠落している場合、存在しないRecordのフィールドを参照しない。
+- R01が重複している場合、どちらのR01を基準にするか決められないため、そのSessionのR01を基準とする時系列比較は実行しない。
+- R01.started_atまたはR01.completed_atがNoneの場合、比較に必要な日時が揃っていない比較は実行しない。
+- 日時比較ができないことだけを理由に、追加のエラーを生成しない。
+- 日時の解析には標準ライブラリを使用する。
+- Sessionごとの検証状態を別Sessionへ持ち越さない。
+
+---
+
+## 11. テスト仕様
+
+`tests/test_lifecycle_validator.py`に以下のテストを実装してください。
+
+日時は固定値を使用し、テスト実行時刻に依存させないでください。
+
+各テストは独立して実行できるようにしてください。
+
+共通のRecord生成ヘルパーを使用して構いませんが、テスト対象の条件が不明瞭にならないようにしてください。
+
+### Test 1：正常なSession
+
+以下の構成でIssueが0件になること。
+
+- 通常R00：1件
+- 通常R01：1件
+- 通常R02：1件
+- 通常R03：1件
+- 通常R04：1件
+
+日時も正しい順序にすること。
+
+### Test 2：R04なし
+
+通常R00と通常R01が存在し、R04が存在しない場合にIssueが0件であること。
+
+### Test 3：R02/R03なし
+
+通常R00と通常R01のみが存在するSessionでIssueが0件であること。
+
+### Test 4：R00欠落
+
+通常R00が存在しないSessionで`LIFECYCLE_R00_COUNT_INVALID`が発生すること。
+
+### Test 5：R00重複
+
+通常R00が2件存在する場合に`LIFECYCLE_R00_COUNT_INVALID`が発生すること。
+
+### Test 6：R01欠落
+
+通常R01が存在しないSessionで`LIFECYCLE_R01_COUNT_INVALID`が発生すること。
+
+### Test 7：R01重複
+
+通常R01が2件存在する場合に`LIFECYCLE_R01_COUNT_INVALID`が発生すること。
+
+### Test 8：R04重複
+
+通常R04が2件存在する場合に`LIFECYCLE_R04_COUNT_EXCEEDED`が発生すること。
+
+### Test 9：複数R02/R03
+
+通常R02と通常R03がそれぞれ複数存在しても、生成数違反にならないこと。
+
+### Test 10：修正版Recordの生成数除外
+
+R00〜R04の修正版を追加しても、通常Recordの生成数判定に影響しないこと。
+
+### Test 11：R00とSession開始日時の逆転
+
+R00.created_atがR01.started_atより後の場合、`LIFECYCLE_TIMESTAMP_ORDER_INVALID`が発生すること。
+
+### Test 12：Session開始前のR02
+
+通常R02.created_atがR01.started_atより前の場合、`LIFECYCLE_TIMESTAMP_ORDER_INVALID`が発生すること。
+
+### Test 13：Session終了後のR03
+
+通常R03.created_atがR01.completed_atより後の場合、`LIFECYCLE_TIMESTAMP_ORDER_INVALID`が発生すること。
+
+### Test 14：Session終了前のR04
+
+R04.evaluated_atがR01.completed_atより前の場合、`LIFECYCLE_TIMESTAMP_ORDER_INVALID`が発生すること。
+
+### Test 15：completed_at欠落
+
+R01.completed_atがNoneの場合、`LIFECYCLE_COMPLETED_AT_MISSING`が発生すること。
+
+### Test 16：開始日時と終了日時の逆転
+
+R01.started_atがR01.completed_atより後の場合、`LIFECYCLE_TIMESTAMP_ORDER_INVALID`が発生すること。
+
+### Test 17：Session未成立
+
+R01.started_atがNoneで、通常R02/R03が存在しないSessionの場合、不要な時系列エラーが発生しないこと。
+
+### Test 18：Session未成立でR02が存在
+
+R01.started_atがNoneで通常R02が存在する場合、`LIFECYCLE_INTERACTION_WITHOUT_START`が発生すること。
+
+### Test 19：複数Sessionの独立性
+
+2つのSessionを同じ入力に含めること。
+
+- 片方は正常
+- もう片方は生成数違反
+
+正常Sessionに誤ったIssueが発生しないこと。
+
+### Test 20：JSONL上の行順に依存しない
+
+R02/R03を先に並べ、R00/R01を後に並べた入力でも、日時が正しければIssueが0件になること。
+
+---
+
+## 12. 編集手順
+
+以下の順番で作業してください。
+
+1. 指定された2ファイルの状態を確認する。
+2. 空ファイルであることを確認する。
+3. 使用する編集Toolの仕様を確認する。
+4. `lifecycle_validator.py`に実装を挿入する。
+5. `test_lifecycle_validator.py`にテストを挿入する。
+6. 編集Toolの実行結果を確認する。
+7. 両ファイルを再読込する。
+8. 保存内容が指定仕様と一致することを確認する。
+9. 変更対象が指定された2ファイルだけであることを確認する。
+
+### 12.1 Tool失敗時の対応
+
+Toolの実行が失敗した場合、同じTool・同じ引数を無条件に繰り返してはいけません。
+
+以下の手順で対応してください。
+
+1. エラー内容を確認する。
+2. 失敗原因を判断する。
+3. Toolの説明と引数仕様を再確認する。
+4. 原因に応じて別の適切なToolへ切り替える。
+5. 代替手段がない場合は作業を停止して報告する。
+
+Tool要求を発行しただけで編集が完了したと判断してはいけません。
+
+### 12.2 編集後の再読込
+
+編集Toolの成功結果だけでは完了と判断しないでください。
+
+両ファイルを再読込し、以下を確認してください。
+
+- クラス名と関数名が指定どおりである。
+- 引数と戻り値が指定どおりである。
+- すべてのエラーコードが実装されている。
+- 通常Recordと修正版Recordの分類が正しい。
+- Session単位の処理が独立している。
+- 最初のエラーで処理を打ち切っていない。
+- JSONLの行順を使った誤った時系列判定がない。
+- テスト20件が実装されている。
+- 指定外のファイルが変更されていない。
+
+---
+
+## 13. テスト実行
+
+テストを実行できるツールが利用可能な場合に限り、今回のテストを実行して構いません。
+
+テスト実行のために新しいスクリプトやファイルを作成してはいけません。
+
+テスト実行時は、指定されたテストファイルのみを対象にしてください。
+
+実行できなかった場合は、未実施と明記してください。
+
+テストを実行していないのに、テスト成功と報告してはいけません。
+
+---
+
+## 14. 完了報告
+
+作業終了後、以下を分けて報告してください。
+
+1. 実際に変更したファイル
+2. 実装した検証処理
+3. 追加したテスト
+4. 編集後の再読込確認結果
+5. テスト実行の有無と実際の結果
+6. 未解決事項・未実施事項
+
+実施していない検証を実施済みとして報告しないでください。
+
+指定外のファイルを変更した場合は、その事実とファイル名を必ず報告してください。
 
 Git操作は一切行わないでください。
 
-以上の指示に従い、Day11の実装を開始してください。
+以上を実施してください。
