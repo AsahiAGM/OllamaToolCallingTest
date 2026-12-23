@@ -1,5 +1,6 @@
 
 import json
+import sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -13,6 +14,17 @@ from pathlib import Path
 URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3.5:9b"
 MAX_TOOL_ROUNDS = 15
+
+def configure_console_output():
+    """
+    コンソール出力時に、現在の文字コードで表現できない
+    Unicode文字が原因となるUnicodeEncodeErrorを防止する。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+
+        if callable(reconfigure):
+            reconfigure(errors="backslashreplace")
 
 
 
@@ -53,6 +65,8 @@ def send_chat_request(messages, tools):
 
 
 def main():
+    configure_console_output()
+
     from tools.file_reader import get_workspace_root
 
     workspace_root = get_workspace_root()
