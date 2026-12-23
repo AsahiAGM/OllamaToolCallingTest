@@ -116,7 +116,7 @@ class TestLifecycleValidator(unittest.TestCase):
         records = [
             RecordHelper.make_record("R00", "sess_G", FIXED_DATE_1),
             RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
-            RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + datetime.timedelta(minutes=30), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=4)).isoformat())),
+            RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=4)).isoformat())
         ]
         
         issues = self.validator.validate_records(records)
