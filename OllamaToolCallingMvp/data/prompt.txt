@@ -1,93 +1,136 @@
-# 作業依頼：Day8 Schema Validator（L1形式検査）の最小実装
+
+# Day8：SchemaValidatorの実装とユニットテスト
 
 ## 1. 作業目的
 
-OCA Learning DataのRaw Data Recordに対して、既存のJSON Schemaを使用したL1形式検査を実行するSchema Validatorを実装してください。
+OCA Learning Data BetaのRaw Dataを、既存のJSON Schemaに基づいて検証する`SchemaValidator`を実装してください。
 
-今回の目的は、1件のRecordをJSON Schema Draft 2020-12に基づいて検証し、検証結果を`ValidationIssue`のリストとして返す機能を完成させることです。
+今回は、SchemaValidator本体とユニットテストを作成します。
 
-JSON Schemaの設計変更や、Reference Validator・Lifecycle Validatorの実装は行いません。
+設計判断は完了しています。独自の仕様追加や設計変更は行わず、以下の指示に従って実装してください。
 
-実装仕様は本プロンプトで確定しています。独自に設計を変更したり、仕様を補完したりしないでください。
+## 2. Workspaceと作業対象
 
-## 2. WorkspaceとProject Root
+### Workspace Root
 
-Workspace Root：
+`OllamaToolCallingMvp`
 
-`C:\Users\Asahi\Development\OllamaToolCallingTest`
-
-Project Root：
-
-`C:\Users\Asahi\Development\OllamaToolCallingTest\OllamaToolCallingMvp`
-
-今回の対象パスは、すべてProject Rootからの相対パスで指定します。
-
-対象ファイルが見つからない場合、別の場所に同名ファイルを作成せず、作業を停止して報告してください。
-
-## 3. 作業対象
+以下のパスはすべてWorkspace Rootからの相対パスです。
 
 ### 変更対象
 
 1. `learning_data/validation/schema_validator.py`
 2. `tests/test_schema_validator.py`
 
-上記2ファイルだけを変更してください。
+### 参照専用ファイル
 
-両ファイルは既に存在しますが、現在の実装状態を確認してから作業してください。
+以下は内容を確認して構いませんが、変更してはいけません。
 
-### 参照対象（変更禁止）
+- `learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
+- `learning_data/validation/validation_report.py`
+- `learning_data/collection/record_factory.py`
+- `tests/test_session_collection_integration.py`
+- `tests/test_validation_report.py`
+- `requirements.txt`
 
-1. `learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
-2. `learning_data/validation/validation_report.py`
-3. `learning_data/collection/record_factory.py`
-4. `tests/test_session_collection_integration.py`
-5. `tests/test_validation_report.py`
-6. `requirements.txt`
+上記以外のファイルも変更禁止です。
 
-これらは実装仕様・既存構造の確認にのみ使用してください。
+## 3. 作業開始前の確認
 
-## 4. Schema Validatorの実装仕様
+最初に以下の2ファイルを読み取ってください。
+
+- `learning_data/validation/schema_validator.py`
+- `tests/test_schema_validator.py`
+
+現在の状態は、両方とも空ファイルであることを確認済みです。
+
+ただし、実際のWorkspace上の状態を必ず確認してください。
+
+### 3.1 ファイル状態に応じたTool選択
+
+今回の対象ファイルは既存の空ファイルです。
+
+したがって、次のルールを厳守してください。
+
+- `create_file`は使用禁止です。
+- 空ファイルへの実装内容の挿入には`insert_file_lines`を使用してください。
+- 挿入位置は1行目です。
+- Toolの引数名と型は、現在のTool Registryの定義に従ってください。
+- `insert_file_lines`の使用前に、必要であればTool定義を確認してください。
+
+ファイルが空でない場合は、現在の内容を読み取ってから対応してください。その場合も、既存内容を確認せずに上書きしてはいけません。
+
+### 3.2 Tool実行失敗時
+
+Toolの実行が拒否された場合、同じTool・同じ引数を無条件に繰り返してはいけません。
+
+1. エラー内容を確認する。
+2. 失敗原因を判断する。
+3. Tool定義を確認し、利用可能な別の編集Toolがあれば切り替える。
+4. 適切な方法がない場合は作業を停止する。
+5. ファイルが未変更であることを確認し、失敗理由を報告する。
+
+存在しないToolを生成・呼び出ししてはいけません。
+
+## 4. SchemaValidatorの実装仕様
 
 ### 4.1 クラス
 
-以下のクラスを実装してください。
-
 `SchemaValidator`
 
-配置先：
+ファイル：
 
 `learning_data/validation/schema_validator.py`
 
 ### 4.2 コンストラクタ
 
-次のインターフェースを実装してください。
+以下のインターフェースにしてください。
 
 ```python
-def __init__(self, schema_path: str | Path):
-    ...
+def __init__(self, schema_path: str | Path) -> None:
 ```
 
-仕様：
+処理仕様：
 
-1. `schema_path`で指定されたJSON SchemaファイルをUTF-8で読み込む。
-2. `json.load()`でJSONとして読み込む。
-3. `jsonschema.Draft202012Validator.check_schema()`でSchema自体をMeta-Schema検証する。
-4. `jsonschema.Draft202012Validator`のインスタンスを生成する。
-5. `format_checker=jsonschema.FormatChecker()`を有効にする。
-6. 生成したValidatorをインスタンス内部に保持する。
+1. `schema_path`からJSON Schemaファイルを読み込む。
+2. UTF-8で読み込む。
+3. `json.load()`でJSONを解析する。
+4. `jsonschema.Draft202012Validator.check_schema(schema)`でSchema自身を検証する。
+5. 以下のValidatorを生成して保持する。
 
-以下の例外は握りつぶさず、呼び出し元へ伝播させてください。
+```python
+jsonschema.Draft202012Validator(
+    schema,
+    format_checker=jsonschema.FormatChecker(),
+)
+```
 
-- FileNotFoundError
-- json.JSONDecodeError
-- jsonschema.exceptions.SchemaError
-- その他、Schema読み込み・初期化に必要な処理で発生した例外
+必要なimport：
 
-Schema自体に問題がある状態で、Recordの検証を開始してはいけません。
+```python
+import json
+from pathlib import Path
+from typing import Any
 
-### 4.3 Record検証メソッド
+import jsonschema
 
-次のインターフェースを実装してください。
+from learning_data.validation.validation_report import (
+    ValidationIssue,
+    ValidationSeverity,
+)
+```
+
+初期化時のエラーは握りつぶさず、そのまま呼び出し元へ伝播させてください。
+
+少なくとも以下の例外を独自に抑制・変換しないでください。
+
+- `FileNotFoundError`
+- `json.JSONDecodeError`
+- `jsonschema.exceptions.SchemaError`
+
+### 4.3 validate_record
+
+以下のインターフェースにしてください。
 
 ```python
 def validate_record(
@@ -96,304 +139,321 @@ def validate_record(
     source_path: str | None = None,
     line_number: int | None = None,
 ) -> list[ValidationIssue]:
-    ...
 ```
 
-戻り値：
+処理仕様：
 
-- 正常なRecordの場合：空のリスト`[]`
-- 不正なRecordの場合：検出した問題に対応する`ValidationIssue`のリスト
+1. 保持しているValidatorでRecordを検証する。
+2. 正常なRecordの場合は空リスト`[]`を返す。
+3. 不正なRecordの場合は、検出されたすべてのValidationErrorを取得する。
+4. 各ValidationErrorを個別のValidationIssueへ変換する。
+5. 生成したValidationIssueのリストを返す。
 
-検証には、コンストラクタで生成した`Draft202012Validator`インスタンスを使用してください。
+**必ず`iter_errors(record)`を使用してください。**
 
-### 4.4 検証対象
+最初のエラーだけを取得する`validate()`や、最初のエラーだけを返す実装にしてはいけません。
 
-既存の以下のSchemaを使用してください。
+### 4.4 ValidationIssueへの変換
 
-`learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
+各ValidationErrorから、以下の値を設定してください。
 
-このSchemaにはR00〜R04の定義が存在します。
+| ValidationIssueの項目 | 設定する値 |
+|---|---|
+| `severity` | `ValidationSeverity.ERROR` |
+| `code` | `"SCHEMA_VALIDATION_ERROR"` |
+| `message` | `ValidationError.message` |
+| `record_id` | 元のRecordに含まれる`record_id` |
+| `field` | `ValidationError.absolute_path`を`.`で結合した文字列 |
+| `source_path` | `validate_record()`の引数 |
+| `line_number` | `validate_record()`の引数 |
 
-Schemaの内容を変更したり、Pythonコード内に別のSchema定義を作成したりしてはいけません。
+#### record_idの取得条件
 
-### 4.5 Format検証
+必ず元の`record`から取得してください。
 
-`FormatChecker`を有効にしてください。
+以下の条件をすべて満たす場合だけ値を設定します。
 
-特に、Schema内の`format: date-time`について、形式検証が実行されることを確認してください。
+- `record`が`dict`である。
+- `record["record_id"]`が`str`である。
 
-既存の`requirements.txt`には以下の依存関係があります。
+条件を満たさない場合は`None`にしてください。
+
+重要：
+
+`ValidationError.instance`から`record_id`を取得してはいけません。
+
+`ValidationError.instance`はエラー箇所の値であり、元のRecord全体とは限りません。
+
+また、`str()`などによる強制的な文字列変換は禁止です。
+
+#### fieldの生成条件
+
+`ValidationError.absolute_path`の各要素を文字列化し、`.`で結合してください。
+
+例：
+
+- `["created_at"]` → `"created_at"`
+- `["response", "content"]` → `"response.content"`
+- `["items", 0, "name"]` → `"items.0.name"`
+
+`absolute_path`が空の場合は`None`にしてください。
+
+#### その他
+
+- `source_path`と`line_number`は、引数の値をそのまま設定してください。
+- `record`の型が`dict`以外でも、独自に`TypeError`を送出してはいけません。
+- `dict`以外の値もJSON Schema Validatorに渡し、Schemaによる検証結果を返してください。
+- ValidationIssueの生成時に、独自の値補完や型変換を追加してはいけません。
+
+## 5. 既存実装との整合性
+
+`validation_report.py`の既存実装を維持してください。
+
+使用する既存クラス：
+
+- `ValidationIssue`
+- `ValidationSeverity`
+- `ValidationReport`
+
+今回は`ValidationReport`の生成・保存・Session集約を実装しません。
+
+SchemaValidatorの責務は、1つのRecordをJSON Schemaで検証し、ValidationIssueのリストを返すことだけです。
+
+また、既存のJSON Schemaを変更してはいけません。
+
+## 6. テスト実装仕様
+
+対象：
+
+`tests/test_schema_validator.py`
+
+標準ライブラリの`unittest`を使用してください。
+
+既存テストファイルは空であるため、必要なテストコードを追加してください。
+
+### 6.1 テスト対象の正常系
+
+既存の`raw_data.schema.json`に準拠するRecordを作成し、以下の5種類をそれぞれ検証してください。
+
+- R00
+- R01
+- R02
+- R03
+- R04
+
+各Recordについて、以下を確認します。
+
+- `validate_record()`の戻り値がリストである。
+- リストが空である。
+- ValidationIssueが生成されない。
+
+正常Recordの作成では、既存Schemaの必須項目、型、enum、UUIDv7形式を満たしてください。
+
+共通項目は以下です。
+
+```python
+{
+    "record_id": "<各Record種別に対応するUUIDv7付きID>",
+    "session_id": "00000000-0000-7000-8000-000000000001",
+    "correction_of_record_id": None,
+    "logical_schema_version": "1.8",
+    "physical_schema_version": "1.0.0",
+    "oca_version": "test-oca",
+    "collector_version": "test-collector",
+    "environment": {},
+}
+```
+
+Record IDは、R00〜R04それぞれの形式に合わせてください。
+
+日時は、例えば次の形式を使用してください。
+
+```text
+2026-12-23T12:00:00Z
+```
+
+各Record固有の必須項目は、参照専用の`raw_data.schema.json`を確認して正確に作成してください。
+
+### 6.2 異常系
+
+以下のケースを個別にテストしてください。
+
+1. 必須項目が欠落したRecord
+2. 不正なRecord ID
+3. enumに存在しない値
+4. 許可されていない追加プロパティ
+5. 不正なdate-time
+6. `dict`以外のRecord
+
+期待結果：
+
+- 不正なRecordでは空リスト以外が返る。
+- 返された要素は`ValidationIssue`である。
+- `severity`は`ValidationSeverity.ERROR`である。
+- `code`は`"SCHEMA_VALIDATION_ERROR"`である。
+
+`dict`以外のRecordについても、TypeErrorを送出せず、Schema検証結果を返すことを確認してください。
+
+### 6.3 ValidationIssueへの変換テスト
+
+以下を個別に確認してください。
+
+#### record_id
+
+- Recordに文字列の`record_id`がある場合、その値が設定される。
+- Recordがdict以外の場合は`None`になる。
+- Recordの`record_id`が文字列以外の場合は`None`になる。
+- 元Recordの`record_id`を参照していること。
+
+必要に応じて`unittest.mock`を使用し、ValidationErrorの内容を制御して確認してください。
+
+#### source_path / line_number
+
+次の値を渡して確認してください。
+
+```python
+source_path="data/raw/session.jsonl"
+line_number=3
+```
+
+生成されたValidationIssueにも同じ値が設定されること。
+
+#### field
+
+以下を確認してください。
+
+- 単一フィールド：`"created_at"`
+- 複数階層：`"response.content"`
+- 配列インデックスを含むパス：`"items.0.name"`
+- 空のabsolute_path：`None`
+
+#### 複数エラー
+
+Validatorの`iter_errors()`が複数のValidationErrorを返すケースを作成し、すべてが個別のValidationIssueになることを確認してください。
+
+最初のエラーだけで処理を終了してはいけません。
+
+### 6.4 FormatCheckerのテスト
+
+`format: date-time`の検証が有効であることを確認してください。
+
+- 正常なdate-timeが受け入れられる。
+- 不正なdate-timeが拒否される。
+
+Validatorの生成時に`jsonschema.FormatChecker()`が指定されていることが前提です。
+
+既存の`requirements.txt`には以下の依存関係が登録されています。
 
 ```text
 jsonschema==4.26.0
 rfc3339-validator==0.1.4
 ```
 
-依存関係は既に定義されているため、追加・変更しないでください。
+依存関係の追加・変更は禁止です。
 
-### 4.6 ValidationIssueへの変換
+### 6.5 初期化時の異常系
 
-既存の以下の定義を使用してください。
+以下を確認してください。
 
-`learning_data/validation/validation_report.py`
+1. 存在しないSchemaファイルを指定した場合、`FileNotFoundError`が伝播する。
+2. 不正なJSONファイルを指定した場合、`json.JSONDecodeError`が伝播する。
+3. 不正なJSON Schemaを指定した場合、`jsonschema.exceptions.SchemaError`が伝播する。
 
-使用するクラス：
+一時ファイルは`tempfile.TemporaryDirectory()`などを使用してください。
 
-- `ValidationIssue`
-- `ValidationSeverity`
+## 7. 編集後の確認
 
-不正なRecordについて、JSON Schemaの各ValidationErrorをValidationIssueに変換してください。
-
-変換規則：
-
-| ValidationIssueフィールド | 設定値 |
-|---|---|
-| severity | `ValidationSeverity.ERROR` |
-| code | `"SCHEMA_VALIDATION_ERROR"` |
-| message | JSON Schema ValidationErrorのmessage |
-| record_id | Recordから取得できる場合はその値。それ以外はNone |
-| field | ValidationErrorのpathから取得できるフィールドパス |
-| source_path | validate_recordの引数 |
-| line_number | validate_recordの引数 |
-
-フィールドパスは、ValidationErrorの`absolute_path`を使用してください。
-
-複数階層の場合は、各要素を`.`で結合した文字列とします。
-
-例：
-
-```text
-response.content
-scores.correctness
-```
-
-フィールドパスが空の場合は`None`としてください。
-
-`record_id`は、入力Recordが辞書であり、`record_id`が文字列の場合のみ設定してください。それ以外はNoneとします。
-
-Schema検証に失敗した場合、検出された各ValidationErrorを個別のValidationIssueに変換してください。
-
-不正Recordに対して例外を送出するのではなく、ValidationIssueとして返してください。
-
-ただし、Schema Validator自体の初期化失敗は例外として扱います。
-
-### 4.7 Recordの入力型
-
-`record`の型注釈は`Any`としてください。
-
-JSON Schemaはオブジェクト以外の値も検証対象として受け取れます。
-
-そのため、辞書以外の入力について独自のTypeErrorを送出せず、JSON Schemaの検証結果として扱ってください。
-
-## 5. テスト仕様
-
-対象：
-
-`tests/test_schema_validator.py`
-
-現在のファイルを確認してから編集してください。
-
-既存テストが存在する場合は、無関係なテストを削除・変更しないでください。
-
-テストは`unittest`を使用してください。
-
-### 5.1 正常系
-
-以下を検証してください。
-
-1. Schema Validatorを正常に初期化できる。
-2. 有効なR00 Recordを受け入れる。
-3. 有効なR01 Recordを受け入れる。
-4. 有効なR02 Recordを受け入れる。
-5. 有効なR03 Recordを受け入れる。
-6. 有効なR04 Recordを受け入れる。
-7. 有効なRecordの検証結果が空のリストである。
-
-正常Recordの構築にあたっては、既存Schemaと`test_session_collection_integration.py`のRecord構造を確認してください。
-
-必要なフィールドを省略した不正Recordを、正常系のテストデータとして使用しないでください。
-
-### 5.2 異常系
-
-以下のケースを個別に検証してください。
-
-1. 必須フィールドが欠落しているRecord。
-2. 不正なRecord IDを持つRecord。
-3. 不正なenum値を持つRecord。
-4. Schemaで許可されていない追加プロパティを持つRecord。
-5. `date-time`が不正なRecord。
-6. 辞書以外の入力値を渡した場合。
-
-期待結果：
-
-- 検証結果が空でないこと。
-- 各Issueのseverityが`ValidationSeverity.ERROR`であること。
-- codeが`SCHEMA_VALIDATION_ERROR`であること。
-
-### 5.3 ValidationIssueへの変換テスト
-
-以下を個別に検証してください。
-
-1. `record_id`が取得できる場合、Issueに反映されること。
-2. `record_id`が取得できない場合、Noneになること。
-3. `source_path`がIssueに反映されること。
-4. `line_number`がIssueに反映されること。
-5. 単一階層のフィールドパスが正しく設定されること。
-6. 複数階層のフィールドパスが`.`で結合されること。
-7. フィールドパスが空の場合、Noneになること。
-
-テストデータは既存Schemaに適合するものを基本とし、検証したい項目だけを意図的に不正にしてください。
-
-### 5.4 Schema初期化の異常系
-
-以下を個別に検証してください。
-
-1. 存在しないSchemaパスを指定した場合、FileNotFoundErrorが伝播する。
-2. 不正なJSONファイルを指定した場合、JSONDecodeErrorが伝播する。
-3. JSONとして読み込めるがDraft 2020-12のSchemaとして不正なファイルを指定した場合、SchemaErrorが伝播する。
-
-テスト用の一時ファイルを使用してください。
-
-既存Schemaファイルは変更しないでください。
-
-### 5.5 FormatCheckerの検証
-
-`date-time`が有効な日時文字列を受け入れ、不正な日時文字列を拒否することを確認してください。
-
-単にFormatCheckerをコンストラクタで設定したことを確認するだけでは不十分です。
-
-実際にSchema検証結果が変わることをテストしてください。
-
-## 6. 維持する既存仕様
-
-以下を変更してはいけません。
-
-- `raw_data.schema.json`の内容
-- `ValidationIssue`のフィールド構造
-- `ValidationReport`のフィールド構造
-- `ValidationSeverity`の既存Enum値
-- `requirements.txt`の依存関係
-- RecordFactoryの実装
-- DataCollectorの実装
-- 既存の統合テスト
-- 既存のテストファイルのクラス構造・テストメソッド
-
-今回のSchema Validatorは、1件のRecordに対するL1検証のみを担当します。
-
-以下は今回の実装対象外です。
-
-- Reference Validator
-- Lifecycle Validator
-- Semantic Validator
-- ValidationReportの生成・保存
-- Quarantineへの隔離
-- JSONLファイル全体の読み込み
-- 複数RecordのSession単位集約
-- DataCollectorへのValidator接続
-
-これらの機能を独自に追加しないでください。
-
-## 7. 作業手順
-
-以下の順序を守ってください。
-
-### Step 1：対象ファイルの確認
-
-最初に以下のファイルだけを読み取ってください。
+実装とテストコードの編集が終わったら、必ず次の2ファイルを再読込してください。
 
 - `learning_data/validation/schema_validator.py`
 - `tests/test_schema_validator.py`
-- `learning_data/validation/validation_report.py`
-- `learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
-- `tests/test_session_collection_integration.py`
 
-一度読み取った範囲を、理由なく繰り返し読み取らないでください。
+再読込した実際の内容を確認し、以下を検証してください。
 
-`Dataset.md`および`OCA-Learning-Data-Schema.md`は読み取らないでください。必要な設計仕様は本プロンプトに記載しています。
+1. 指定したクラスとメソッドが存在する。
+2. `iter_errors(record)`を使用している。
+3. ValidationErrorをすべて処理している。
+4. `record_id`を元Recordから取得している。
+5. `ValidationError.instance`からrecord_idを取得していない。
+6. `field`が指定どおりに生成されている。
+7. FormatCheckerが有効になっている。
+8. テストメソッドが`TestSchemaValidator`クラス内に定義されている。
+9. Pythonのインデントが正しい。
+10. 不要な変更がない。
 
-### Step 2：既存構造の確認
-
-以下を確認してください。
-
-- Schema Validatorとテストファイルの現在の状態。
-- ValidationIssueのコンストラクタとフィールド。
-- ValidationSeverityの定義。
-- Raw Data SchemaのDraft Version。
-- R00〜R04の必須フィールド構造。
-- 既存統合テストで使用しているRecordの構造。
-
-既存実装で満たしている要件は変更しないでください。
-
-### Step 3：Schema Validatorの実装
-
-本プロンプトの仕様に従い、`schema_validator.py`を実装してください。
-
-### Step 4：テストの実装
-
-本プロンプトのテスト仕様に従い、`test_schema_validator.py`を実装してください。
-
-テストメソッドが正しいTestCaseクラス内に配置されていることを確認してください。
-
-インデントを崩さないでください。
-
-### Step 5：編集後の再読込
-
-編集した2ファイルを再読込してください。
-
-以下を確認してください。
-
-- 実装したクラス・メソッドが実際に存在する。
-- メソッドの引数・戻り値の型注釈が指定仕様と一致する。
-- ValidationIssueへの変換内容が指定仕様と一致する。
-- テストメソッドがTestCaseクラス内に存在する。
-- テストメソッド名が`test_`で始まる。
-- 既存テストを削除していない。
-- 不要なファイルや依存関係を追加していない。
-
-### Step 6：完了報告
-
-以下の形式で報告してください。
-
-1. 変更したファイル
-2. 実装した機能
-3. 追加・変更したテスト項目
-4. 編集後の再読込による確認結果
-5. 実行していない検証
-6. 未解決事項
+テストコードについては、テストメソッドがクラス外に出ていないことを必ず確認してください。
 
 ## 8. 禁止事項
 
-- Project Root外のファイルを変更しない。
-- 指定した2ファイル以外を変更しない。
-- 新しいPythonファイルを作成しない。
+以下を厳守してください。
+
+- `raw_data.schema.json`を変更しない。
+- `validation_report.py`を変更しない。
+- `requirements.txt`を変更しない。
+- 参照専用ファイルを変更しない。
+- 指定された2ファイル以外を変更しない。
 - 新しいライブラリを追加しない。
-- JSON Schemaを変更しない。
-- ValidationReportを再設計しない。
-- Reference Validatorなどの後続機能を実装しない。
-- 仕様にない独自のエラー分類やSeverityを追加しない。
+- 不要なクラス・関数を追加しない。
+- 既存の仕様を独自判断で変更しない。
+- `create_file`を今回の対象ファイルに使用しない。
 - 存在しないToolを呼び出さない。
-- ファイル構造を推測して別の場所にファイルを作成しない。
-- Git Add / Commit / Pushを実行しない。
-- 実行していないテストを成功したと報告しない。
+- Git add / commit / pushを実行しない。
+- テストを実行しない。
 
-OCAにテスト実行環境がない場合、テスト実行は行わず、ユーザー側で実行する必要があると報告してください。
+テストの実行はユーザー側で行います。
 
-## 9. 完了条件
+テストコードの作成とテスト実行の成功を混同しないでください。
 
-以下のすべてを満たした場合に作業完了とします。
+## 9. 完了報告
 
-1. Schema Validatorが指定インターフェースで実装されている。
-2. Draft 2020-12のSchema検証が有効である。
-3. FormatCheckerが有効である。
-4. R00〜R04の正常Recordを検証できる。
-5. 不正RecordをValidationIssueとして返せる。
-6. ValidationIssueにRecord ID、フィールドパス、ソースパス、行番号を反映できる。
-7. Schema初期化時の異常を例外として伝播できる。
-8. 指定したテストが実装されている。
-9. テストメソッドのクラス所属とインデントが正しい。
-10. 編集後の2ファイルを再読込して内容を確認している。
-11. 指定外ファイルに変更がない。
+作業終了後、以下の形式で報告してください。
 
-テストの実行結果については、実際に実行していない場合は未確認としてください。
+### 変更ファイル
 
-以上の仕様に従い、Day8の作業を実施してください。
+- 実際に変更したファイルを列挙する。
+
+### 実装内容
+
+- SchemaValidatorの初期化処理
+- validate_recordの処理
+- ValidationIssueへの変換処理
+
+### テスト内容
+
+- 追加したテストケースを列挙する。
+- R00〜R04の正常系を含むこと。
+- 異常系・複数エラー・FormatChecker・初期化時の異常系を含むこと。
+
+### 編集後の確認
+
+- 2ファイルを再読込したか。
+- 実装内容と指示が一致しているか。
+- テストメソッドのクラス所属とインデントを確認したか。
+
+### 未実施事項
+
+- テストは実行していないことを明記する。
+- 実行していない検証を成功したと報告しない。
+
+### 未解決事項
+
+- 実装できなかった内容や、確認できなかった事項があれば記載する。
+
+## 10. 完了条件
+
+以下をすべて満たした場合に、今回の作業を完了とします。
+
+1. `schema_validator.py`にSchemaValidatorが実装されている。
+2. Schemaの読み込みとDraft 2020-12のSchema検証が実装されている。
+3. FormatCheckerが有効になっている。
+4. `iter_errors(record)`によってすべてのValidationErrorを取得している。
+5. ValidationErrorからValidationIssueへの変換が仕様どおりである。
+6. record_idは元Recordから取得される。
+7. dict以外の入力もSchema検証に渡される。
+8. R00〜R04の正常系テストが作成されている。
+9. 指定された異常系・変換・初期化テストが作成されている。
+10. 2ファイルの編集後再読込が完了している。
+11. 変更対象外ファイルに変更がない。
+12. Git操作を実行していない。
+
+以上の仕様に従って作業してください。
