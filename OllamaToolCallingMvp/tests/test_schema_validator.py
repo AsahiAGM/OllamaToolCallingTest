@@ -41,7 +41,7 @@ class TestSchemaValidator(unittest.TestCase):
                 json.dump(self.test_schema, f)
             self.validator = SchemaValidator(schema_path)
 
-    def tearDown(self) -> None:
+    # def tearDown(self) -> None:
         # テンポラリディレクトリは自動的に後片付けされる（with 文のコンテキストマネージャが処理）
 
     def test_valid_record_returns_empty_issues(self) -> None:
