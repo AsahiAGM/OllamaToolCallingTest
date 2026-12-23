@@ -239,14 +239,24 @@ class TestLifecycleValidator(unittest.TestCase):
         )
 
     def test_014_r03_at_session_boundaries(self):
-        records = self.valid_session()
-        records.extend([
-            self.make_record("R03", created_at=BASE_TIME),
+        records = [
+            self.make_record("R00"),
+            self.make_record(
+                "R01",
+                created_at=BASE_TIME,
+                started_at=BASE_TIME,
+                completed_at=BASE_TIME + timedelta(hours=2),
+            ),
+            self.make_record(
+                "R03",
+                created_at=BASE_TIME,
+            ),
             self.make_record(
                 "R03",
                 created_at=BASE_TIME + timedelta(hours=2),
             ),
-        ])
+        ]
+
         issues = self.validator.validate_records(records)
         self.assertEqual(issues, [])
 
@@ -348,7 +358,7 @@ class TestLifecycleValidator(unittest.TestCase):
             self.make_record("R00"),
             self.make_record(
                 "R01",
-                BASE_TIME + timedelta(minutes=10),
+                created_at=BASE_TIME + timedelta(minutes=10),
             ),
             self.make_record(
                 "R04",
