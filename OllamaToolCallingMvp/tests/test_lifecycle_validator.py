@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from learning_data.validation.lifecycle_validator import LifecycleValidator
 
@@ -21,7 +21,7 @@ class RecordHelper:
             base["created_at"] = created_at.isoformat()
         elif record_id_prefix == "R01":
             base["started_at"] = created_at.isoformat()
-            base["completed_at"] = (created_at + datetime.timedelta(hours=2)).isoformat()
+            base["completed_at"] = (created_at + timedelta(hours=2)).isoformat()
         elif record_id_prefix == "R02" or record_id_prefix == "R03":
             base["created_at"] = created_at.isoformat()
         elif record_id_prefix == "R04":
@@ -47,10 +47,10 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 1：正常な Session - Issue が 0 件"""
         records = [
             RecordHelper.make_record("R00", "sess_A", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_A", FIXED_DATE_2, completed_at=(FIXED_DATE_2 + datetime.timedelta(hours=2)).isoformat()),
-            RecordHelper.make_record("R02", "sess_A", (FIXED_DATE_2 + datetime.timedelta(minutes=30))),
-            RecordHelper.make_record("R03", "sess_A", (FIXED_DATE_2 + datetime.timedelta(hours=1))),
-            RecordHelper.make_record("R04", "sess_A", (FIXED_DATE_2 + datetime.timedelta(hours=3))),
+            RecordHelper.make_record("R01", "sess_A", FIXED_DATE_2, completed_at=(FIXED_DATE_2 + timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R02", "sess_A", (FIXED_DATE_2 + timedelta(minutes=30))),
+            RecordHelper.make_record("R03", "sess_A", (FIXED_DATE_2 + timedelta(hours=1))),
+            RecordHelper.make_record("R04", "sess_A", (FIXED_DATE_2 + timedelta(hours=3))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -60,8 +60,8 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 2：R04 なし - Issue が 0 件"""
         records = [
             RecordHelper.make_record("R00", "sess_B", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_B", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
-            RecordHelper.make_record("R02", "sess_B", (FIXED_DATE_1 + datetime.timedelta(hours=3))),
+            RecordHelper.make_record("R01", "sess_B", (FIXED_DATE_1 + timedelta(hours=2))),
+            RecordHelper.make_record("R02", "sess_B", (FIXED_DATE_1 + timedelta(hours=3))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -71,7 +71,7 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 3：R02/R03 なし - Issue が 0 件"""
         records = [
             RecordHelper.make_record("R00", "sess_C", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_C", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
+            RecordHelper.make_record("R01", "sess_C", (FIXED_DATE_1 + timedelta(hours=2))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -81,7 +81,7 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 4：R00 欠落 - LIFECYCLE_R00_COUNT_INVALID"""
         records = [
             RecordHelper.make_record("R01", "sess_D", FIXED_DATE_1),
-            RecordHelper.make_record("R02", "sess_D", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
+            RecordHelper.make_record("R02", "sess_D", (FIXED_DATE_1 + timedelta(hours=2))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -92,8 +92,8 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 5：R00 重複 - LIFECYCLE_R00_COUNT_INVALID"""
         records = [
             RecordHelper.make_record("R00", "sess_E", FIXED_DATE_1),
-            RecordHelper.make_record("R00", "sess_E", (FIXED_DATE_1 + datetime.timedelta(minutes=1))),
-            RecordHelper.make_record("R01", "sess_E", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
+            RecordHelper.make_record("R00", "sess_E", (FIXED_DATE_1 + timedelta(minutes=1))),
+            RecordHelper.make_record("R01", "sess_E", (FIXED_DATE_1 + timedelta(hours=2))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -104,7 +104,7 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 6：R01 欠落 - LIFECYCLE_R01_COUNT_INVALID"""
         records = [
             RecordHelper.make_record("R00", "sess_F", FIXED_DATE_1),
-            RecordHelper.make_record("R02", "sess_F", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
+            RecordHelper.make_record("R02", "sess_F", (FIXED_DATE_1 + timedelta(hours=2))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -115,8 +115,8 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 7：R01 重複 - LIFECYCLE_R01_COUNT_INVALID"""
         records = [
             RecordHelper.make_record("R00", "sess_G", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + datetime.timedelta(hours=2))),
-            RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=4)).isoformat())
+            RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + timedelta(hours=2))),
+            RecordHelper.make_record("R01", "sess_G", (FIXED_DATE_1 + timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + timedelta(hours=4)).isoformat())
         ]
         
         issues = self.validator.validate_records(records)
@@ -127,9 +127,9 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 8：R04 重複 - LIFECYCLE_R04_COUNT_EXCEEDED"""
         records = [
             RecordHelper.make_record("R00", "sess_H", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_H", (FIXED_DATE_1 + datetime.timedelta(hours=2)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=3)).isoformat()),
-            RecordHelper.make_record("R04", "sess_H", (FIXED_DATE_1 + datetime.timedelta(hours=4))),
-            RecordHelper.make_record("R04", "sess_H", (FIXED_DATE_1 + datetime.timedelta(hours=5))),
+            RecordHelper.make_record("R01", "sess_H", (FIXED_DATE_1 + timedelta(hours=2)), completed_at=(FIXED_DATE_1 + timedelta(hours=3)).isoformat()),
+            RecordHelper.make_record("R04", "sess_H", (FIXED_DATE_1 + timedelta(hours=4))),
+            RecordHelper.make_record("R04", "sess_H", (FIXED_DATE_1 + timedelta(hours=5))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -141,10 +141,10 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 9：複数 R02/R03 - 生成数違反にならない"""
         records = [
             RecordHelper.make_record("R00", "sess_I", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_I", (FIXED_DATE_1 + datetime.timedelta(hours=2)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=4)).isoformat()),
-            RecordHelper.make_record("R02", "sess_I", (FIXED_DATE_1 + datetime.timedelta(hours=3))),
-            RecordHelper.make_record("R02", "sess_I", (FIXED_DATE_1 + datetime.timedelta(hours=3, minutes=30))),
-            RecordHelper.make_record("R03", "sess_I", (FIXED_DATE_1 + datetime.timedelta(hours=3, minutes=15))),
+            RecordHelper.make_record("R01", "sess_I", (FIXED_DATE_1 + timedelta(hours=2)), completed_at=(FIXED_DATE_1 + timedelta(hours=4)).isoformat()),
+            RecordHelper.make_record("R02", "sess_I", (FIXED_DATE_1 + timedelta(hours=3))),
+            RecordHelper.make_record("R02", "sess_I", (FIXED_DATE_1 + timedelta(hours=3, minutes=30))),
+            RecordHelper.make_record("R03", "sess_I", (FIXED_DATE_1 + timedelta(hours=3, minutes=15))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -154,9 +154,9 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 10：修正版 Record の生成数除外 - Issue が 0 件"""
         records = [
             RecordHelper.make_record("R00", "sess_J", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_J", (FIXED_DATE_1 + datetime.timedelta(hours=2)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=4)).isoformat()),
-            RecordHelper.make_record("R02", "sess_J", (FIXED_DATE_1 + datetime.timedelta(hours=3)), correction_of_record_id="correction_id"),
-            RecordHelper.make_record("R03", "sess_J", (FIXED_DATE_1 + datetime.timedelta(hours=3, minutes=30))),
+            RecordHelper.make_record("R01", "sess_J", (FIXED_DATE_1 + timedelta(hours=2)), completed_at=(FIXED_DATE_1 + timedelta(hours=4)).isoformat()),
+            RecordHelper.make_record("R02", "sess_J", (FIXED_DATE_1 + timedelta(hours=3)), correction_of_record_id="correction_id"),
+            RecordHelper.make_record("R03", "sess_J", (FIXED_DATE_1 + timedelta(hours=3, minutes=30))),
         ]
         
         issues = self.validator.validate_records(records)
@@ -165,8 +165,8 @@ class TestLifecycleValidator(unittest.TestCase):
     def test_011_r00_after_started_at(self):
         """Test 11：R00 と Session 開始日時の逆転 - LIFECYCLE_TIMESTAMP_ORDER_INVALID"""
         records = [
-            RecordHelper.make_record("R00", "sess_K", (FIXED_DATE_1 + datetime.timedelta(minutes=30))),
-            RecordHelper.make_record("R01", "sess_K", FIXED_DATE_1, completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R00", "sess_K", (FIXED_DATE_1 + timedelta(minutes=30))),
+            RecordHelper.make_record("R01", "sess_K", FIXED_DATE_1, completed_at=(FIXED_DATE_1 + timedelta(hours=2)).isoformat()),
         ]
         
         issues = self.validator.validate_records(records)
@@ -177,7 +177,7 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 12：Session 開始前の R02 - LIFECYCLE_TIMESTAMP_ORDER_INVALID"""
         records = [
             RecordHelper.make_record("R00", "sess_L", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_L", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R01", "sess_L", (FIXED_DATE_1 + timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + timedelta(hours=2)).isoformat()),
             RecordHelper.make_record("R02", "sess_L", FIXED_DATE_1),  # R01.started_at より前
         ]
         
@@ -189,8 +189,8 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 13：Session 終了後の R03 - LIFECYCLE_TIMESTAMP_ORDER_INVALID"""
         records = [
             RecordHelper.make_record("R00", "sess_M", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_M", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()),
-            RecordHelper.make_record("R03", "sess_M", (FIXED_DATE_1 + datetime.timedelta(hours=4))),  # R01.completed_at より後
+            RecordHelper.make_record("R01", "sess_M", (FIXED_DATE_1 + timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R03", "sess_M", (FIXED_DATE_1 + timedelta(hours=4))),  # R01.completed_at より後
         ]
         
         issues = self.validator.validate_records(records)
@@ -201,8 +201,8 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 14：Session 終了前の R04 - LIFECYCLE_TIMESTAMP_ORDER_INVALID"""
         records = [
             RecordHelper.make_record("R00", "sess_N", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_N", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()),
-            RecordHelper.make_record("R04", "sess_N", (FIXED_DATE_1 + datetime.timedelta(hours=1))),  # R01.completed_at より前
+            RecordHelper.make_record("R01", "sess_N", (FIXED_DATE_1 + timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R04", "sess_N", (FIXED_DATE_1 + timedelta(hours=1))),  # R01.completed_at より前
         ]
         
         issues = self.validator.validate_records(records)
@@ -216,7 +216,7 @@ class TestLifecycleValidator(unittest.TestCase):
             RecordHelper.make_record(
                 "R01", 
                 "sess_O", 
-                (FIXED_DATE_1 + datetime.timedelta(minutes=30)),
+                (FIXED_DATE_1 + timedelta(minutes=30)),
                 # completed_at を指定しない
             ),
         ]
@@ -227,8 +227,8 @@ class TestLifecycleValidator(unittest.TestCase):
 
     def test_016_started_after_completed(self):
         """Test 16：開始日時と終了日時の逆転 - LIFECYCLE_TIMESTAMP_ORDER_INVALID"""
-        completed_dt = (FIXED_DATE_1 + datetime.timedelta(minutes=30)).isoformat()
-        started_dt = (FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()
+        completed_dt = (FIXED_DATE_1 + timedelta(minutes=30)).isoformat()
+        started_dt = (FIXED_DATE_1 + timedelta(hours=2)).isoformat()
         
         records = [
             RecordHelper.make_record("R00", "sess_P", FIXED_DATE_1),
@@ -248,7 +248,7 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 17：Session 未成立で R02/R03 が存在しない - Issue が 0 件"""
         records = [
             RecordHelper.make_record("R00", "sess_Q", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_Q", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R01", "sess_Q", (FIXED_DATE_1 + timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + timedelta(hours=2)).isoformat()),
         ]
         
         issues = self.validator.validate_records(records)
@@ -258,11 +258,11 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 18：Session 未成立で R02 が存在 - LIFECYCLE_INTERACTION_WITHOUT_START"""
         records = [
             RecordHelper.make_record("R00", "sess_R", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_R", (FIXED_DATE_1 + datetime.timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat()),
+            RecordHelper.make_record("R01", "sess_R", (FIXED_DATE_1 + timedelta(minutes=30)), completed_at=(FIXED_DATE_1 + timedelta(hours=2)).isoformat()),
             RecordHelper.make_record(
                 "R02", 
                 "sess_R", 
-                (FIXED_DATE_1 + datetime.timedelta(hours=3)),
+                (FIXED_DATE_1 + timedelta(hours=3)),
                 # started_at は R01 の completed_at より後でも、R01.started_at が None のケースをテストするため
             ),
         ]
@@ -273,7 +273,7 @@ class TestLifecycleValidator(unittest.TestCase):
             "record_id": "R02_sess_R_3",
             "session_id": "sess_R",
             "correction_of_record_id": None,
-            "created_at": (FIXED_DATE_1 + datetime.timedelta(hours=3)).isoformat(),
+            "created_at": (FIXED_DATE_1 + timedelta(hours=3)).isoformat(),
         }
         
         # R01.started_at を直接指定する必要があるため、RecordHelper の制限を回避する
@@ -281,8 +281,8 @@ class TestLifecycleValidator(unittest.TestCase):
             "record_id": "R01_sess_R_2",
             "session_id": "sess_R",
             "correction_of_record_id": None,
-            "started_at": (FIXED_DATE_1 + datetime.timedelta(minutes=30)).isoformat(),
-            "completed_at": (FIXED_DATE_1 + datetime.timedelta(hours=2)).isoformat(),
+            "started_at": (FIXED_DATE_1 + timedelta(minutes=30)).isoformat(),
+            "completed_at": (FIXED_DATE_1 + timedelta(hours=2)).isoformat(),
         }
         
         issues = self.validator.validate_records(records)
@@ -301,7 +301,7 @@ class TestLifecycleValidator(unittest.TestCase):
             "record_id": "R01_sess_T_2",
             "session_id": "sess_S",
             "correction_of_record_id": None,
-            "created_at": (FIXED_DATE_1 + datetime.timedelta(minutes=30)).isoformat(),  # started_at を created_at に使うが、これは仕様違反
+            "created_at": (FIXED_DATE_1 + timedelta(minutes=30)).isoformat(),  # started_at を created_at に使うが、これは仕様違反
         }
         
         # R01.started_at が None のケースを作るには、直接辞書作成が必要
@@ -323,7 +323,7 @@ class TestLifecycleValidator(unittest.TestCase):
                 "record_id": "R02_sess_T_3",
                 "session_id": "sess_T",
                 "correction_of_record_id": None,
-                "created_at": (FIXED_DATE_1 + datetime.timedelta(hours=3)).isoformat(),
+                "created_at": (FIXED_DATE_1 + timedelta(hours=3)).isoformat(),
             },
         ]
         
@@ -334,8 +334,8 @@ class TestLifecycleValidator(unittest.TestCase):
         records = [
             # Session A: 正常
             RecordHelper.make_record("R00", "sess_A", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_A", (FIXED_DATE_1 + datetime.timedelta(hours=2)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=3)).isoformat()),
-            RecordHelper.make_record("R04", "sess_A", (FIXED_DATE_1 + datetime.timedelta(hours=4))),
+            RecordHelper.make_record("R01", "sess_A", (FIXED_DATE_1 + timedelta(hours=2)), completed_at=(FIXED_DATE_1 + timedelta(hours=3)).isoformat()),
+            RecordHelper.make_record("R04", "sess_A", (FIXED_DATE_1 + timedelta(hours=4))),
             # Session B: R00 欠落
             RecordHelper.make_record("R01", "sess_B", FIXED_DATE_1),
         ]
@@ -348,11 +348,11 @@ class TestLifecycleValidator(unittest.TestCase):
         """Test 20：JSONL 上の行順に依存しない"""
         # R02/R03 を先頭に並べ、R00/R01 を後にする
         records = [
-            RecordHelper.make_record("R02", "sess_U", FIXED_DATE_1 + datetime.timedelta(hours=3)),
-            RecordHelper.make_record("R03", "sess_U", FIXED_DATE_1 + datetime.timedelta(hours=4)),
+            RecordHelper.make_record("R02", "sess_U", FIXED_DATE_1 + timedelta(hours=3)),
+            RecordHelper.make_record("R03", "sess_U", FIXED_DATE_1 + timedelta(hours=4)),
             RecordHelper.make_record("R00", "sess_U", FIXED_DATE_1),
-            RecordHelper.make_record("R01", "sess_U", (FIXED_DATE_1 + datetime.timedelta(hours=2)), completed_at=(FIXED_DATE_1 + datetime.timedelta(hours=3)).isoformat()),
-            RecordHelper.make_record("R04", "sess_U", (FIXED_DATE_1 + datetime.timedelta(hours=4))),
+            RecordHelper.make_record("R01", "sess_U", (FIXED_DATE_1 + timedelta(hours=2)), completed_at=(FIXED_DATE_1 + timedelta(hours=3)).isoformat()),
+            RecordHelper.make_record("R04", "sess_U", (FIXED_DATE_1 + timedelta(hours=4))),
         ]
         
         issues = self.validator.validate_records(records)
