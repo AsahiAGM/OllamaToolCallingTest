@@ -1,900 +1,499 @@
-# Day10：ReferenceValidator不具合修正・専用テスト実装（改訂版3）
+# Day11：ReferenceValidatorの参照検査仕上げと境界条件テスト追加
 
-## 1. 作業目的
+## 1. 目的
 
-既存の `ReferenceValidator` の不具合を修正し、専用テストを実装してください。
+既存の `ReferenceValidator` 実装を対象に、Day10で実装した参照検査の仕様を維持しながら、Day11で指定する境界条件の不足を修正してください。
 
-今回の作業は、以下の2ファイルだけを対象とします。
+今回の作業は、ReferenceValidatorの全面的な再実装ではありません。
 
-1. `learning_data/validation/reference_validator.py`
-2. `tests/test_reference_validator.py`
+既存の22テストを維持し、追加の6テスト（Test 23〜28）を実装してください。
 
-**重要：今回は実装作業だけを行ってください。**
+特に、以下の点を重点的に確認・修正します。
 
-既存プロジェクトの調査、設計文書の読解、仕様の再解釈、関連ファイルの追加調査は不要です。
+1. 複数段階のCorrection履歴が正常に成立すること。
+2. Record TypeやSessionの不一致があっても、Correctionの分岐を検出できること。
+3. 異なるSessionのR02/R03チェーンが互いに干渉しないこと。
+4. Corrected R02/R03が通常のR02/R03チェーンに混入しないこと。
+5. 通常チェーンがCorrection Recordを参照した場合に、順序違反を検出できること。
 
-必要な仕様・アルゴリズム・実装コード・テストコードは、このプロンプト内で確定しています。
+設計判断はすべて本プロンプトで確定しています。独自の仕様追加や解釈変更は行わないでください。
 
-## 2. 参照・変更の禁止事項
+---
 
-次のファイルやディレクトリは読み込まないでください。
+## 2. 作業対象と参照制限
 
-- `README.md`
-- `Dataset.md`
-- `OCA-Learning-Data-Schema.md`
-- `schema_validator.py`
-- `validation_report.py`
-- `raw_data.schema.json`
-- `learning_data/`内のその他のファイル
-- `tests/`内のその他のテストファイル
-- `tool_call.py`
-- `tools/`内のファイル
+### 2.1 作業対象ファイル
 
-対象ファイル以外の読み取り・変更は禁止です。
-
-今回、既存実装の内容を確認する必要がある場合は、以下の2ファイルだけを読み取ってください。
+以下の2ファイルだけを変更対象とします。
 
 - `learning_data/validation/reference_validator.py`
 - `tests/test_reference_validator.py`
 
-読み取る目的は、編集対象の現在の状態と行数を確認することだけです。
+両ファイルは既に存在し、内容も存在する既存ファイルです。
 
-設計判断や仕様調査には使用しないでください。
+新規ファイルではありません。
 
-## 3. 実装仕様
+### 2.2 読み取り可能なファイル
 
-### 3.1 クラスとインターフェース
+読み取りを許可するファイルも、上記2ファイルだけです。
 
-以下のインターフェースを維持してください。
+作業開始時に、まず次の順序で確認してください。
+
+1. `learning_data/validation/reference_validator.py` を読み取る。
+2. `tests/test_reference_validator.py` を読み取る。
+3. 既存の実装とTest 01〜22を確認する。
+4. 本プロンプトに記載した仕様と照合する。
+
+**README、Schedule、Dataset.md、OCA-Learning-Data-Schema.md、Schema JSON、他のPythonファイルなど、対象外ファイルを読み取ってはいけません。**
+
+必要な設計仕様は本プロンプトにすべて記載しています。
+
+### 2.3 変更禁止事項
+
+以下は禁止します。
+
+- 新規ファイルの作成
+- 上記2ファイル以外の変更
+- `validation_report.py` の変更
+- `schema_validator.py` の変更
+- JSON Schemaの変更
+- 外部ライブラリの追加
+- 公開APIの変更
+- Git add / commit / push
+- 指示されていない機能の追加
+- 既存テストの削除、弱体化、期待値の変更
+
+---
+
+## 3. 維持する公開仕様
+
+既存の公開APIを維持してください。
 
 ```python
-class ReferenceValidator:
-    def validate_records(
-        self,
-        records: list[dict[str, Any]],
-    ) -> list[ValidationIssue]:
-        ...
+ReferenceValidator.validate_records(
+    records: list[dict[str, Any]]
+) -> list[ValidationIssue]
 ```
 
-- 入力はL1 SchemaValidatorを通過済みのRecord一覧とします。
-- JSONLの読み込みは行いません。
-- L1 SchemaValidatorの処理は行いません。
-- ValidationIssueとValidationSeverityを使用します。
-- 新規外部依存は禁止です。
-- ValidationReportは生成しません。
-- `source_path`と`line_number`はNoneとします。
-- すべてのIssueのseverityは`ValidationSeverity.ERROR`とします。
+以下も変更しないでください。
 
-インポートは以下を使用してください。
+- `ValidationIssue` と `ValidationSeverity` の利用方法
+- 既存のエラーコード
+- 既存の戻り値形式
+- `ReferenceValidator` の公開インターフェース
 
-```python
-from learning_data.validation.validation_report import (
-    ValidationIssue,
-    ValidationSeverity,
-)
-```
+使用するエラーコードは次のとおりです。
 
-ローカルインポートや `from validation_report import ...` は禁止です。
-
-### 3.2 previous_record_id
-
-対象はR02とR03の通常Recordだけです。
-
-通常Recordとは、`correction_of_record_id` がNoneのRecordです。
-
-以下の規則を実装してください。
-
-1. Session内で最初の通常R02/R03の`previous_record_id`はNone。
-2. 2件目以降の通常R02/R03は、直前の通常R02/R03の`record_id`を参照する。
-3. R02とR03は同一の連鎖として扱う。
-4. Sessionが異なるRecord同士は参照できない。
-5. 参照先は現在のRecordより前に存在しなければならない。
-6. correction Recordは通常の連鎖に含めない。
-7. correction Record自身の`previous_record_id`は検証しない。
-8. 欠落した参照先は`REFERENCE_NOT_FOUND`。
-9. 参照先がR02/R03以外なら`REFERENCE_TYPE_MISMATCH`。
-10. Sessionが異なるなら`REFERENCE_SESSION_MISMATCH`。
-11. 参照先が現在のRecord以降に存在するなら`REFERENCE_ORDER_INVALID`。
-12. 直前の通常Record以外を参照している場合は`REFERENCE_ORDER_INVALID`。
-13. 2件目以降のRecordでprevious_record_idがNoneなら`REFERENCE_ORDER_INVALID`。
-14. 最初のRecordでprevious_record_idがNone以外なら`REFERENCE_ORDER_INVALID`。
-
-複数の条件に違反している場合、該当する複数のIssueを生成してください。
-
-同一Record・同一field・同一codeのIssueは重複生成してはいけません。
-
-### 3.3 correction_of_record_id
-
-対象はR00〜R04の全Recordです。
-
-以下の規則を実装してください。
-
-1. 通常Recordの`correction_of_record_id`はNone。
-2. correction Recordは元Recordの`record_id`を参照する。
-3. 参照先は存在しなければならない。
-4. 参照先とRecord typeが一致しなければならない。
-5. 参照先とSessionが一致しなければならない。
-6. 自己参照は禁止。
-7. 循環参照は禁止。
-8. 1つのRecordに対する直接のCorrectionは最大1件。
-9. CorrectionのCorrectionを作る場合は、直前のCorrectionを参照する。
-10. Correctionの履歴は直線状でなければならず、分岐は禁止。
-
-エラーコード：
-
+- `DUPLICATE_RECORD_ID`
 - `REFERENCE_NOT_FOUND`
 - `REFERENCE_TYPE_MISMATCH`
 - `REFERENCE_SESSION_MISMATCH`
+- `REFERENCE_ORDER_INVALID`
 - `CORRECTION_SELF_REFERENCE`
 - `CORRECTION_CYCLE`
 - `MULTIPLE_CORRECTIONS`
 
-`MULTIPLE_CORRECTIONS`は、同じ参照先を持つCorrection Recordが複数存在するときに生成します。
+各Issueは原則として次の形式を維持してください。
 
-この場合、違反している各Correction RecordをIssueの`record_id`に設定してください。
+- severity: `ValidationSeverity.ERROR`
+- record_id: 違反を検出したRecordのID
+- field: `previous_record_id` または `correction_of_record_id`
+- source_path: `None`
+- line_number: `None`
 
-参照先RecordのIDをIssueの`record_id`に設定してはいけません。
+同一Record・同一フィールド・同一違反を重複報告しないでください。
 
-### 3.4 重複Record ID
+また、`validate_records()` を複数回呼び出した場合、前回の呼び出しで生成したIssueが次回の結果に混入してはいけません。
 
-同じ`record_id`が複数存在する場合：
+---
 
-- `DUPLICATE_RECORD_ID`を生成する。
-- 同じIDに対するIssueは1件だけ生成する。
-- 重複したIDを参照先として使用する検証は行わない。
-- 重複したIDを持つRecordは、参照関係の判定対象から除外する。
+## 4. ReferenceValidatorの検査仕様
 
-### 3.5 インスタンス状態
+### 4.1 previous_record_id
 
-`validate_records()`を複数回呼び出しても、前回の結果が残ってはいけません。
+対象は通常のR02/R03 Recordです。
 
-以下を守ってください。
+R02とR03は同一の通常チェーンを構成します。
 
-- Issueは各呼び出し内のローカル変数として管理する。
-- インスタンス変数に前回のIssueを保持しない。
-- インデックスも各呼び出し内で生成する。
-- 同じReferenceValidatorインスタンスを再利用できること。
+#### 基本ルール
 
-### 3.6 循環検出
+1. Session内の最初の通常R02/R03は `previous_record_id = None`。
+2. 2件目以降は、直前の通常R02/R03を参照する。
+3. 参照先Recordが存在すること。
+4. 参照先がR02またはR03であること。
+5. 参照先と参照元のSessionが一致すること。
+6. 参照先が現在のRecordより前に存在すること。
+7. Sessionごとに独立したチェーンを構成すること。
 
-循環検出は反復処理で実装してください。
+#### Correctionとの関係
 
-再帰関数は禁止です。
+CorrectionされたR02/R03は通常チェーンに含めません。
 
-- Pythonの再帰呼び出しを使用しない。
-- 訪問済みノードを管理する。
-- 1つの循環に属する各RecordについてIssueを生成する。
-- 同じRecordに対する`CORRECTION_CYCLE`を重複生成しない。
-- 存在しない参照先や重複IDの参照先を循環検出で追跡しない。
+Correction Recordは通常チェーンの順序を変更しません。
 
-## 4. Issue生成方法
+したがって、通常Record AをCorrectionしたRecord Bが存在しても、次の通常Record CはAを参照します。
 
-Issue生成は共通処理に集約してください。
+Bを通常チェーンの直前Recordとして扱ってはいけません。
 
-Issueの重複防止キーは次の3項目とします。
+#### 順序の判断
 
-```python
-(code, record_id, field)
+UUIDv7やRecord作成日時から順序を推測してはいけません。
+
+入力された `records` の順序を使用してください。
+
+---
+
+### 4.2 correction_of_record_id
+
+CorrectionはR00〜R04のすべてのRecord Typeで許可されています。
+
+#### 基本ルール
+
+1. 通常Recordは `correction_of_record_id = None`。
+2. Correction Recordは修正対象のRecord IDを参照する。
+3. 参照先Recordが存在すること。
+4. 参照先と参照元のRecord Typeが一致すること。
+5. 参照先と参照元のSessionが一致すること。
+6. 自己参照は禁止。
+7. 循環参照は禁止。
+8. 元RecordはRawData上に残す。
+9. 1つのRecordに対して直接CorrectionできるRecordは最大1件。
+10. 複数段階のCorrectionは許可する。
+
+#### Correction履歴
+
+次のような直線的なCorrection履歴は正常です。
+
+```text
+A（Original）
+|
+v
+B（Correction of A）
+|
+v
+C（Correction of B）
 ```
 
-Issue生成時は以下を設定してください。
+CはAではなく、直前のCorrectionであるBを参照します。
 
-```python
-ValidationIssue(
-    severity=ValidationSeverity.ERROR,
-    code=code,
-    message=message,
-    record_id=record_id,
-    field=field,
-    source_path=None,
-    line_number=None,
-)
+次のような分岐は禁止です。
+
+```text
+       A（Original）
+       /          \
+      v            v
+B（Correction）  C（Correction）
 ```
 
-## 5. 実装コード
+Aを直接参照するCorrectionは最大1件です。
 
-`learning_data/validation/reference_validator.py`は、以下のコードで全文置換してください。
+---
 
-```python
-from typing import Any
+## 5. Day11で重点的に修正する処理
 
-from learning_data.validation.validation_report import (
-    ValidationIssue,
-    ValidationSeverity,
-)
+### 5.1 Correction分岐検出の処理
 
+今回の重要な修正対象です。
 
-def get_record_type(record_id: str) -> str:
-    """Extract the record type from a record ID."""
-    return record_id.split("_", 1)[0]
+Correctionの分岐検出は、参照先のRecord TypeやSessionが一致しているかどうかとは独立して実行してください。
 
+例えば、次の状態を考えます。
 
-class ReferenceValidator:
-    """Validate references between records."""
+```text
+A: R00 / Session-A
 
-    def validate_records(
-        self,
-        records: list[dict[str, Any]],
-    ) -> list[ValidationIssue]:
-        issues: list[ValidationIssue] = []
-        issue_keys: set[tuple[str, str | None, str | None]] = set()
-
-        def add_issue(
-            code: str,
-            message: str,
-            record_id: str,
-            field: str,
-        ) -> None:
-            key = (code, record_id, field)
-
-            if key in issue_keys:
-                return
-
-            issue_keys.add(key)
-            issues.append(
-                ValidationIssue(
-                    severity=ValidationSeverity.ERROR,
-                    code=code,
-                    message=message,
-                    record_id=record_id,
-                    field=field,
-                    source_path=None,
-                    line_number=None,
-                )
-            )
-
-        # Build an index preserving all occurrences of each ID.
-        record_indices: dict[str, list[dict[str, Any]]] = {}
-
-        for index, record in enumerate(records):
-            record_id = record["record_id"]
-            entry = {
-                "record": record,
-                "record_id": record_id,
-                "record_type": get_record_type(record_id),
-                "session_id": record["session_id"],
-                "index": index,
-            }
-            record_indices.setdefault(record_id, []).append(entry)
-
-        # Report each duplicated ID exactly once.
-        for record_id, entries in record_indices.items():
-            if len(entries) > 1:
-                add_issue(
-                    "DUPLICATE_RECORD_ID",
-                    f"Duplicate record ID detected: {record_id}",
-                    record_id,
-                    "record_id",
-                )
-
-        # Only unique IDs can be used for reference validation.
-        unique_records = {
-            record_id: entries[0]
-            for record_id, entries in record_indices.items()
-            if len(entries) == 1
-        }
-
-        # Validate previous_record_id for normal R02/R03 records.
-        normal_chain_by_session: dict[str, list[dict[str, Any]]] = {}
-
-        for record_id, entry in unique_records.items():
-            record = entry["record"]
-
-            if entry["record_type"] not in ("R02", "R03"):
-                continue
-
-            if record.get("correction_of_record_id") is not None:
-                continue
-
-            normal_chain_by_session.setdefault(
-                entry["session_id"], []
-            ).append(entry)
-
-        for session_entries in normal_chain_by_session.values():
-            session_entries.sort(key=lambda item: item["index"])
-
-            for position, entry in enumerate(session_entries):
-                record = entry["record"]
-                record_id = entry["record_id"]
-                actual_previous_id = record.get("previous_record_id")
-
-                expected_previous_id = (
-                    session_entries[position - 1]["record_id"]
-                    if position > 0
-                    else None
-                )
-
-                if actual_previous_id is None:
-                    if expected_previous_id is not None:
-                        add_issue(
-                            "REFERENCE_ORDER_INVALID",
-                            "A non-first normal record must reference "
-                            "the immediately preceding normal record.",
-                            record_id,
-                            "previous_record_id",
-                        )
-                    continue
-
-                if actual_previous_id not in record_indices:
-                    add_issue(
-                        "REFERENCE_NOT_FOUND",
-                        f"Referenced record does not exist: "
-                        f"{actual_previous_id}",
-                        record_id,
-                        "previous_record_id",
-                    )
-                    continue
-
-                if actual_previous_id not in unique_records:
-                    continue
-
-                target = unique_records[actual_previous_id]
-
-                if target["record_type"] not in ("R02", "R03"):
-                    add_issue(
-                        "REFERENCE_TYPE_MISMATCH",
-                        "previous_record_id must reference an R02 or R03 record.",
-                        record_id,
-                        "previous_record_id",
-                    )
-
-                if target["session_id"] != entry["session_id"]:
-                    add_issue(
-                        "REFERENCE_SESSION_MISMATCH",
-                        "Referenced record belongs to another session.",
-                        record_id,
-                        "previous_record_id",
-                    )
-
-                if target["index"] >= entry["index"]:
-                    add_issue(
-                        "REFERENCE_ORDER_INVALID",
-                        "Referenced record must precede the current record.",
-                        record_id,
-                        "previous_record_id",
-                    )
-
-                if actual_previous_id != expected_previous_id:
-                    add_issue(
-                        "REFERENCE_ORDER_INVALID",
-                        "Record must reference the immediately preceding "
-                        "normal R02/R03 record in its session.",
-                        record_id,
-                        "previous_record_id",
-                    )
-
-        # Collect valid correction edges.
-        correction_edges: dict[str, str] = {}
-        correction_children: dict[str, list[str]] = {}
-
-        for record_id, entry in unique_records.items():
-            record = entry["record"]
-            target_id = record.get("correction_of_record_id")
-
-            if target_id is None:
-                continue
-
-            if target_id == record_id:
-                add_issue(
-                    "CORRECTION_SELF_REFERENCE",
-                    "A record cannot reference itself as its correction source.",
-                    record_id,
-                    "correction_of_record_id",
-                )
-                continue
-
-            if target_id not in record_indices:
-                add_issue(
-                    "REFERENCE_NOT_FOUND",
-                    f"Correction target does not exist: {target_id}",
-                    record_id,
-                    "correction_of_record_id",
-                )
-                continue
-
-            if target_id not in unique_records:
-                continue
-
-            target = unique_records[target_id]
-
-            type_matches = (
-                target["record_type"] == entry["record_type"]
-            )
-            session_matches = (
-                target["session_id"] == entry["session_id"]
-            )
-
-            if not type_matches:
-                add_issue(
-                    "REFERENCE_TYPE_MISMATCH",
-                    "Correction target must have the same record type.",
-                    record_id,
-                    "correction_of_record_id",
-                )
-
-            if not session_matches:
-                add_issue(
-                    "REFERENCE_SESSION_MISMATCH",
-                    "Correction target must belong to the same session.",
-                    record_id,
-                    "correction_of_record_id",
-                )
-
-            # Keep edges for cycle detection even if type/session is invalid.
-            correction_edges[record_id] = target_id
-
-            # Only valid same-type, same-session edges participate in
-            # direct-correction branching validation.
-            if type_matches and session_matches:
-                correction_children.setdefault(target_id, []).append(
-                    record_id
-                )
-
-        # Detect cycles iteratively. Each record has at most one outgoing edge.
-        visited: set[str] = set()
-
-        for start_id in unique_records:
-            if start_id in visited:
-                continue
-
-            path: list[str] = []
-            path_positions: dict[str, int] = {}
-            current_id: str | None = start_id
-
-            while (
-                current_id is not None
-                and current_id in correction_edges
-                and current_id not in visited
-                and current_id not in path_positions
-            ):
-                path_positions[current_id] = len(path)
-                path.append(current_id)
-                current_id = correction_edges[current_id]
-
-            if current_id is not None and current_id in path_positions:
-                cycle_start = path_positions[current_id]
-
-                for cycle_record_id in path[cycle_start:]:
-                    add_issue(
-                        "CORRECTION_CYCLE",
-                        "Circular correction reference detected.",
-                        cycle_record_id,
-                        "correction_of_record_id",
-                    )
-
-            visited.update(path)
-
-        # Detect branching: each source may have at most one direct correction.
-        for target_id, child_ids in correction_children.items():
-            if len(child_ids) <= 1:
-                continue
-
-            for correction_record_id in child_ids:
-                add_issue(
-                    "MULTIPLE_CORRECTIONS",
-                    f"Multiple corrections reference the same source: "
-                    f"{target_id}",
-                    correction_record_id,
-                    "correction_of_record_id",
-                )
-
-        return issues
+B: R00 / Session-A / correction_of_record_id = A
+C: R01 / Session-A / correction_of_record_id = A
 ```
 
-## 6. テストコード
+CはAとRecord Typeが異なるため、`REFERENCE_TYPE_MISMATCH` になります。
 
-`tests/test_reference_validator.py`は空ファイルです。
+しかし、CもAを直接参照しているCorrection Recordです。
 
-このファイルには以下のコードを挿入してください。
+したがって、BとCの両方に `MULTIPLE_CORRECTIONS` を報告しなければなりません。
+
+Record Typeの不一致を理由に、分岐検出対象からCを除外してはいけません。
+
+Session不一致についても同様です。
+
+### 5.2 データ構造と処理順序
+
+分岐検出を正しく行うため、以下の処理順序を守ってください。
+
+#### Step 1：Record IDの出現回数を集計する
+
+入力Recordを走査し、Record IDごとの出現回数を集計してください。
+
+同一IDが複数存在する場合は、既存仕様に従って `DUPLICATE_RECORD_ID` を報告します。
+
+重複IDは参照先を一意に特定できないため、Correction分岐検出の対象として使用しないでください。
+
+#### Step 2：一意なRecord IDのインデックスを構築する
+
+Record IDをキー、Recordを値とする辞書を構築してください。
+
+ただし、出現回数が1件のRecordだけを登録してください。
+
+重複IDを持つRecordを辞書に上書き登録してはいけません。
+
+#### Step 3：Correctionの参照関係を収集する
+
+入力Recordを走査し、`correction_of_record_id` が `None` ではないRecordを確認してください。
+
+次の条件を満たす参照だけを分岐検出用のデータ構造に登録してください。
+
+- 参照先Record IDが存在する。
+- 参照先Record IDの出現回数が1件である。
+- 参照元Record IDの出現回数が1件である。
+
+**この段階ではRecord TypeとSessionの一致を登録条件に含めないでください。**
+
+参照先が存在し、参照元と参照先を一意に識別できるなら、直接参照関係として登録します。
+
+例えば、以下のような辞書を使用できます。
 
 ```python
-import unittest
-
-from learning_data.validation.reference_validator import ReferenceValidator
-
-
-class TestReferenceValidator(unittest.TestCase):
-
-    def setUp(self):
-        self.validator = ReferenceValidator()
-        self.session_a = "session-a"
-        self.session_b = "session-b"
-
-    def make_record(
-        self,
-        record_id,
-        session_id=None,
-        previous_record_id=None,
-        correction_of_record_id=None,
-    ):
-        return {
-            "record_id": record_id,
-            "session_id": session_id or self.session_a,
-            "previous_record_id": previous_record_id,
-            "correction_of_record_id": correction_of_record_id,
-        }
-
-    def codes(self, issues):
-        return [issue.code for issue in issues]
-
-    def test_01_first_normal_record_with_null_previous(self):
-        records = [
-            self.make_record("R02_first"),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_02_valid_previous_reference(self):
-        records = [
-            self.make_record("R02_first"),
-            self.make_record(
-                "R03_second",
-                previous_record_id="R02_first",
-            ),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_03_previous_reference_not_found(self):
-        records = [
-            self.make_record(
-                "R02_first",
-                previous_record_id="R02_missing",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_NOT_FOUND", self.codes(issues))
-
-    def test_04_previous_reference_type_mismatch(self):
-        records = [
-            self.make_record("R00_target"),
-            self.make_record(
-                "R02_current",
-                previous_record_id="R00_target",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_TYPE_MISMATCH", self.codes(issues))
-
-    def test_05_previous_reference_session_mismatch(self):
-        records = [
-            self.make_record("R02_target", session_id=self.session_b),
-            self.make_record(
-                "R02_current",
-                previous_record_id="R02_target",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_SESSION_MISMATCH", self.codes(issues))
-
-    def test_06_previous_reference_forward_order(self):
-        records = [
-            self.make_record(
-                "R02_first",
-                previous_record_id="R02_second",
-            ),
-            self.make_record("R02_second"),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_ORDER_INVALID", self.codes(issues))
-
-    def test_07_correction_records_are_excluded_from_normal_chain(self):
-        records = [
-            self.make_record("R02_first"),
-            self.make_record(
-                "R03_second",
-                previous_record_id="R02_first",
-            ),
-            self.make_record(
-                "R02_correction",
-                correction_of_record_id="R02_first",
-                previous_record_id="R02_invalid",
-            ),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_08_null_correction_reference_is_valid(self):
-        records = [
-            self.make_record("R00_first"),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_09_valid_correction_reference(self):
-        records = [
-            self.make_record("R00_original"),
-            self.make_record(
-                "R00_correction",
-                correction_of_record_id="R00_original",
-            ),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_10_correction_target_not_found(self):
-        records = [
-            self.make_record(
-                "R00_correction",
-                correction_of_record_id="R00_missing",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_NOT_FOUND", self.codes(issues))
-
-    def test_11_correction_type_mismatch(self):
-        records = [
-            self.make_record("R00_original"),
-            self.make_record(
-                "R01_correction",
-                correction_of_record_id="R00_original",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_TYPE_MISMATCH", self.codes(issues))
-
-    def test_12_correction_session_mismatch(self):
-        records = [
-            self.make_record("R00_original", session_id=self.session_a),
-            self.make_record(
-                "R00_correction",
-                session_id=self.session_b,
-                correction_of_record_id="R00_original",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("REFERENCE_SESSION_MISMATCH", self.codes(issues))
-
-    def test_13_correction_self_reference(self):
-        records = [
-            self.make_record(
-                "R00_self",
-                correction_of_record_id="R00_self",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("CORRECTION_SELF_REFERENCE", self.codes(issues))
-
-    def test_14_correction_cycle(self):
-        records = [
-            self.make_record(
-                "R00_a",
-                correction_of_record_id="R00_b",
-            ),
-            self.make_record(
-                "R00_b",
-                correction_of_record_id="R00_a",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        self.assertIn("CORRECTION_CYCLE", self.codes(issues))
-
-    def test_15_multiple_direct_corrections(self):
-        records = [
-            self.make_record("R00_original"),
-            self.make_record(
-                "R00_correction_a",
-                correction_of_record_id="R00_original",
-            ),
-            self.make_record(
-                "R00_correction_b",
-                correction_of_record_id="R00_original",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-
-        branch_issues = [
-            issue for issue in issues
-            if issue.code == "MULTIPLE_CORRECTIONS"
-        ]
-
-        self.assertEqual(len(branch_issues), 2)
-        self.assertEqual(
-            {issue.record_id for issue in branch_issues},
-            {"R00_correction_a", "R00_correction_b"},
-        )
-
-    def test_16_duplicate_record_id(self):
-        records = [
-            self.make_record("R00_duplicate"),
-            self.make_record("R00_duplicate"),
-        ]
-        issues = self.validator.validate_records(records)
-
-        duplicate_issues = [
-            issue for issue in issues
-            if issue.code == "DUPLICATE_RECORD_ID"
-        ]
-
-        self.assertEqual(len(duplicate_issues), 1)
-
-    def test_17_multiple_errors_on_one_correction(self):
-        records = [
-            self.make_record(
-                "R00_target",
-                session_id=self.session_a,
-            ),
-            self.make_record(
-                "R01_correction",
-                session_id=self.session_b,
-                correction_of_record_id="R00_target",
-            ),
-        ]
-        issues = self.validator.validate_records(records)
-        codes = self.codes(issues)
-
-        self.assertIn("REFERENCE_TYPE_MISMATCH", codes)
-        self.assertIn("REFERENCE_SESSION_MISMATCH", codes)
-
-    def test_18_all_valid_records(self):
-        records = [
-            self.make_record("R00_original"),
-            self.make_record(
-                "R00_correction",
-                correction_of_record_id="R00_original",
-            ),
-            self.make_record("R02_first"),
-            self.make_record(
-                "R03_second",
-                previous_record_id="R02_first",
-            ),
-        ]
-        self.assertEqual(self.validator.validate_records(records), [])
-
-    def test_19_reusing_validator_does_not_retain_old_issues(self):
-        invalid_records = [
-            self.make_record(
-                "R00_correction",
-                correction_of_record_id="R00_missing",
-            ),
-        ]
-
-        first_issues = self.validator.validate_records(invalid_records)
-        self.assertTrue(first_issues)
-
-        valid_records = [
-            self.make_record("R00_valid"),
-        ]
-
-        second_issues = self.validator.validate_records(valid_records)
-        self.assertEqual(second_issues, [])
-
-    def test_20_cycle_issues_are_not_duplicated(self):
-        records = [
-            self.make_record(
-                "R00_a",
-                correction_of_record_id="R00_b",
-            ),
-            self.make_record(
-                "R00_b",
-                correction_of_record_id="R00_a",
-            ),
-        ]
-
-        issues = self.validator.validate_records(records)
-
-        cycle_issues = [
-            issue for issue in issues
-            if issue.code == "CORRECTION_CYCLE"
-        ]
-
-        self.assertEqual(len(cycle_issues), 2)
-        self.assertEqual(
-            len({
-                (issue.code, issue.record_id, issue.field)
-                for issue in cycle_issues
-            }),
-            2,
-        )
-
-    def test_21_type_and_session_mismatch_are_both_reported(self):
-        records = [
-            self.make_record(
-                "R00_target",
-                session_id=self.session_a,
-            ),
-            self.make_record(
-                "R01_correction",
-                session_id=self.session_b,
-                correction_of_record_id="R00_target",
-            ),
-        ]
-
-        issues = self.validator.validate_records(records)
-        codes = self.codes(issues)
-
-        self.assertIn("REFERENCE_TYPE_MISMATCH", codes)
-        self.assertIn("REFERENCE_SESSION_MISMATCH", codes)
-
-    def test_22_three_duplicate_ids_produce_one_issue(self):
-        records = [
-            self.make_record("R00_duplicate"),
-            self.make_record("R00_duplicate"),
-            self.make_record("R00_duplicate"),
-        ]
-
-        issues = self.validator.validate_records(records)
-
-        duplicate_issues = [
-            issue for issue in issues
-            if issue.code == "DUPLICATE_RECORD_ID"
-        ]
-
-        self.assertEqual(len(duplicate_issues), 1)
-
-
-if __name__ == "__main__":
-    unittest.main()
+correction_children: dict[str, list[str]]
 ```
 
-## 7. 編集手順
+- Key: 参照先Record ID
+- Value: そのRecordを直接参照するCorrection Record IDのリスト
 
-次の順序で作業してください。
+#### Step 4：CorrectionのType・Session検査を行う
 
-### Step 1：対象ファイルの状態確認
+分岐検出用データ構造への登録とは独立して、以下を検査してください。
 
-読み取り可能な対象ファイルは以下の2つだけです。
+- 参照先が存在しない場合：`REFERENCE_NOT_FOUND`
+- Record Typeが異なる場合：`REFERENCE_TYPE_MISMATCH`
+- Sessionが異なる場合：`REFERENCE_SESSION_MISMATCH`
+- 自己参照の場合：`CORRECTION_SELF_REFERENCE`
 
-- `learning_data/validation/reference_validator.py`
-- `tests/test_reference_validator.py`
+各違反は該当するRecordに報告します。
 
-他のファイルを読み取らないでください。
+Type不一致やSession不一致があっても、Step 3で登録済みの直接参照関係を削除してはいけません。
 
-### Step 2：reference_validator.pyの全文置換
+#### Step 5：Correction分岐を検出する
 
-対象ファイルは既に存在し、現在は既存コードが入っています。
+`correction_children` を走査してください。
 
-- 新規作成は禁止。
-- `create_file`は禁止。
-- 上記の実装コードで全文置換する。
-- 既存の不要な実装は残さない。
+1つの参照先Recordに対して、直接参照するCorrection Recordが2件以上存在する場合は分岐です。
 
-編集Toolの仕様に従って、既存内容を安全に置換してください。
+その場合、直接参照しているCorrection Recordすべてに `MULTIPLE_CORRECTIONS` を報告してください。
 
-### Step 3：test_reference_validator.pyへの挿入
+Issueの `record_id` は、分岐を構成する各Correction RecordのIDとします。
 
-対象ファイルは既に存在しますが、現在は空ファイルです。
+`field` は `correction_of_record_id` とします。
 
-- 新規作成は禁止。
-- `create_file`は禁止。
-- 上記テストコードを全文挿入する。
+Type不一致やSession不一致のIssueが既に存在する場合でも、分岐Issueを省略してはいけません。
 
-### Step 4：編集後の再読込
+#### Step 6：循環参照を検出する
 
-両方のファイルを再読込してください。
+既存の循環参照検出処理を維持してください。
 
-確認事項：
+循環参照の検出結果が同一違反について重複しないようにしてください。
 
-- 実装コードが完全に保存されている。
-- テストコードが22件存在する。
-- インデントが正しい。
-- コードの途中で欠落していない。
-- 指定外のファイルを変更していない。
+再帰処理を使用する場合は、入力サイズに対する再帰深度の問題も考慮してください。
 
-## 8. 禁止事項
+ただし、今回の作業で循環検出アルゴリズム全体を不要に変更しないでください。
 
-- 設計変更
-- 仕様の独自解釈
-- コードの独自簡略化
-- 指定外のファイルの読み取り
-- 指定外のファイルの変更
-- 外部ライブラリの追加
-- Git add / commit / push
-- `validation_report.py`の変更
-- `schema_validator.py`の変更
-- Schedule外の機能追加
+---
 
-## 9. 完了報告
+## 6. 追加するテスト（Test 23〜28）
 
-以下を区別して報告してください。
+既存Test 01〜22は削除・変更せず、以下の6テストを追加してください。
 
-1. 変更したファイル
-2. 各ファイルの変更内容
-3. 再読込による保存確認
-4. テストコード22件の実装確認
-5. 実行した検証
-6. 実行していない検証
-7. 未解決事項
+### Test 23：複数段階のCorrection履歴
 
-テスト実行機能が利用できない場合は、実行したと報告してはいけません。
+入力：
 
-ユーザー側で実行する必要がある検証は、未実施として明記してください。
+```text
+A: R00 / Session-A / correction_of_record_id = None
+B: R00 / Session-A / correction_of_record_id = A
+C: R00 / Session-A / correction_of_record_id = B
+```
 
-**この作業の完了条件は、2ファイルの編集と再読込確認です。**
+期待結果：
 
-上記の実装内容を変更せず、作業を実行してください。
+- Issueは0件。
+- A → B → Cの直線的なCorrection履歴が正常と判定される。
+
+### Test 24：Record Type不一致を含むCorrection分岐
+
+入力：
+
+```text
+A: R00 / Session-A / correction_of_record_id = None
+B: R00 / Session-A / correction_of_record_id = A
+C: R01 / Session-A / correction_of_record_id = A
+```
+
+期待結果：
+
+- Cに `REFERENCE_TYPE_MISMATCH`。
+- Bに `MULTIPLE_CORRECTIONS`。
+- Cに `MULTIPLE_CORRECTIONS`。
+- 同一Issueの重複報告はない。
+
+### Test 25：Session不一致を含むCorrection分岐
+
+入力：
+
+```text
+A: R00 / Session-A / correction_of_record_id = None
+B: R00 / Session-A / correction_of_record_id = A
+C: R00 / Session-B / correction_of_record_id = A
+```
+
+期待結果：
+
+- Cに `REFERENCE_SESSION_MISMATCH`。
+- Bに `MULTIPLE_CORRECTIONS`。
+- Cに `MULTIPLE_CORRECTIONS`。
+- 同一Issueの重複報告はない。
+
+### Test 26：複数Sessionの独立した通常チェーン
+
+入力：
+
+```text
+A: R02 / Session-A / previous_record_id = None
+B: R03 / Session-A / previous_record_id = A
+
+C: R02 / Session-B / previous_record_id = None
+D: R03 / Session-B / previous_record_id = C
+```
+
+期待結果：
+
+- Issueは0件。
+- Session-AとSession-Bのチェーンが独立して検査される。
+
+### Test 27：Corrected R02/R03の通常チェーンからの除外
+
+入力：
+
+```text
+A: R02 / Session-A / previous_record_id = None
+B: R02 / Session-A / correction_of_record_id = A
+C: R03 / Session-A / previous_record_id = A
+```
+
+期待結果：
+
+- Issueは0件。
+- Bは通常チェーンに含まれない。
+- CはAを直前の通常Recordとして正しく参照する。
+
+### Test 28：通常チェーンからCorrection Recordを参照した場合
+
+入力：
+
+```text
+A: R02 / Session-A / previous_record_id = None
+B: R02 / Session-A / correction_of_record_id = A
+C: R03 / Session-A / previous_record_id = B
+```
+
+期待結果：
+
+- Cに `REFERENCE_ORDER_INVALID`。
+- BはCorrection Recordであり、通常チェーンの直前Recordとして扱われない。
+- Cが参照すべき直前の通常RecordはAである。
+
+---
+
+## 7. 実装手順
+
+以下の順序で作業してください。
+
+1. 指定された2ファイルだけを読み取る。
+2. ReferenceValidatorの既存処理とTest 01〜22を確認する。
+3. 本プロンプトの仕様と既存実装を照合する。
+4. Correction分岐検出処理を確認し、必要な修正を行う。
+5. Test 23〜28を追加する。
+6. 既存Test 01〜22が維持されていることを確認する。
+7. 編集した2ファイルを必ず再読込する。
+8. 再読込した内容から、編集内容とテストの追加を確認する。
+9. 変更対象が指定した2ファイルだけであることを確認する。
+
+### Tool使用上の注意
+
+対象ファイルは既存ファイルです。
+
+`create_file` を使用してはいけません。
+
+編集前にファイル状態を確認し、既存ファイルへの編集に対応したToolを使用してください。
+
+Toolの引数や必須パラメータを確認せずに実行してはいけません。
+
+Tool実行が失敗した場合は、エラー内容を確認し、原因を判断してください。
+
+同じToolと引数を無条件に繰り返してはいけません。
+
+代替Toolを使用する場合は、そのToolが実際に利用可能であり、目的の編集に対応していることを確認してください。
+
+適切な編集手段がない場合は、推測で作業を続けず停止して報告してください。
+
+Toolの成功応答だけで編集完了と判断せず、必ず対象ファイルを再読込してください。
+
+---
+
+## 8. 検証と完了条件
+
+以下を完了条件とします。
+
+### 実装確認
+
+- 既存の公開APIが維持されている。
+- 既存のエラーコードとIssue形式が維持されている。
+- CorrectionのType不一致・Session不一致と分岐検出が独立している。
+- 複数段階のCorrection履歴を許可する。
+- 通常R02/R03チェーンとCorrection Recordが分離されている。
+- Sessionごとに独立して通常チェーンを検査する。
+- 同一違反を重複報告しない。
+- `validate_records()` の呼び出し間でIssueが残留しない。
+
+### テスト確認
+
+- Test 01〜22が維持されている。
+- Test 23〜28が追加されている。
+- 合計28テストが存在する。
+- 既存テストの期待結果を変更していない。
+
+Pythonのテスト実行環境・実行Toolが利用できない場合、テストを実行したと報告してはいけません。
+
+その場合は、テストコードの追加と再読込による確認までを実施し、実行は未実施と明記してください。
+
+### ファイル確認
+
+- `reference_validator.py` を編集後に再読込した。
+- `test_reference_validator.py` を編集後に再読込した。
+- 両ファイルの内容が意図した実装・テストと一致している。
+- 指定外ファイルに変更を加えていない。
+
+---
+
+## 9. 最終報告
+
+作業終了後、次の項目を分けて報告してください。
+
+1. **変更ファイル**
+   - 実際に変更したファイルパス
+2. **実装内容**
+   - 修正した処理とその内容
+3. **追加テスト**
+   - Test 23〜28の追加状況
+   - Test 01〜22の維持確認
+4. **再読込確認**
+   - 編集後の2ファイルを再読込したか
+5. **テスト実行**
+   - 実行した場合はコマンドと実際の結果
+   - 未実行の場合は未実行と明記
+6. **未解決事項**
+   - 実装できなかった項目、確認できなかった項目、Toolエラーなど
+
+実施していない操作や検証を、完了したと報告してはいけません。
+
+Git操作は一切行わないでください。
+
+以上の指示に従い、Day11の実装を開始してください。
