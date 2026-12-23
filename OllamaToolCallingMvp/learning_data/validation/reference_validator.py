@@ -1,368 +1,283 @@
-from typing import Any, List
+from typing import Any
 
-from dataclasses import dataclass
+from learning_data.validation.validation_report import (
+    ValidationIssue,
+    ValidationSeverity,
+)
 
 
 def get_record_type(record_id: str) -> str:
-    """Extract record type from record_id prefix."""
-    return record_id.split("_")[0]
-
-
-@dataclass
-class RecordIndexEntry:
-    record_id: str
-    record_type: str
-    session_id: str
-    index: int
-    record: dict[str, Any]
-
-
-def extract_session_id(record: dict[str, Any]) -> str | None:
-    """Extract session ID from record."""
-    return record.get("session_id")
+    """Extract the record type from a record ID."""
+    return record_id.split("_", 1)[0]
 
 
 class ReferenceValidator:
-    def __init__(self) -> None:
-        self.record_indices: dict[str, list[RecordIndexEntry]] = {}
-        self.issues: List["ValidationIssue"] = []
+    """Validate references between records."""
 
-    def validate_records(self, records: List[dict[str, Any]]) -> List["ValidationIssue"]:
-        """Validate reference relationships in the given records."""
-        # Step 1: Build record index and detect duplicates
-        self._build_record_index(records)
+    def validate_records(
+        self,
+        records: list[dict[str, Any]],
+    ) -> list[ValidationIssue]:
+        issues: list[ValidationIssue] = []
+        issue_keys: set[tuple[str, str | None, str | None]] = set()
 
-        # Step 2: Validate previous_record_id (for R02/R03 only, excluding corrections)
-        self._validate_previous_record_ids()
+        def add_issue(
+            code: str,
+            message: str,
+            record_id: str,
+            field: str,
+        ) -> None:
+            key = (code, record_id, field)
 
-        # Step 3: Validate correction_of_record_id for all records
-        self._validate_correction_records()
+            if key in issue_keys:
+                return
 
-        return self.issues
-
-    def _build_record_index(self, records: List[dict[str, Any]]) -> None:
-        """Build index of records by their IDs, detecting duplicates."""
-        self.record_indices.clear()
-        self.record_indices = {}
-
-        for index, record in enumerate(records):
-            record_id = record.get("record_id")
-            record_type = get_record_type(record_id)
-            session_id = extract_session_id(record)
-            correction_of_record_id = record.get("correction_of_record_id", None)
-
-            # Detect duplicate record IDs
-            if record_id in self.record_indices:
-                existing_entry = self.record_indices[record_id][0]
-                from validation_report import ValidationSeverity, ValidationIssue
-
-                issue = ValidationIssue(
+            issue_keys.add(key)
+            issues.append(
+                ValidationIssue(
                     severity=ValidationSeverity.ERROR,
-                    code="DUPLICATE_RECORD_ID",
-                    message=f"Duplicate record ID detected: {record_id}",
+                    code=code,
+                    message=message,
                     record_id=record_id,
-                    field="record_id",
+                    field=field,
                     source_path=None,
                     line_number=None,
                 )
-                self.issues.append(issue)
-
-            entry = RecordIndexEntry(
-                record_id=record_id,
-                record_type=record_type,
-                session_id=session_id or "",
-                index=index,
-                record=record,
             )
 
-            # Store in index (append to list to handle duplicates)
-            if record_id not in self.record_indices:
-                self.record_indices[record_id] = []
-            self.record_indices[record_id].append(entry)
+        # Build an index preserving all occurrences of each ID.
+        record_indices: dict[str, list[dict[str, Any]]] = {}
 
-    def _validate_previous_record_ids(self) -> None:
-        """Validate previous_record_id for R02 and R03 records."""
-        # Collect normal (non-correction) R02/R03 records per session
-        normal_records_by_session: dict[str, List[RecordIndexEntry]] = {}
+        for index, record in enumerate(records):
+            record_id = record["record_id"]
+            entry = {
+                "record": record,
+                "record_id": record_id,
+                "record_type": get_record_type(record_id),
+                "session_id": record["session_id"],
+                "index": index,
+            }
+            record_indices.setdefault(record_id, []).append(entry)
 
-        for record_id, entries in self.record_indices.items():
-            entry = entries[0]  # Use first occurrence
-            if entry.record_type in ("R02", "R03"):
-                is_correction = entry.record.get("correction_of_record_id") is not None
-                session_id = entry.session_id
+        # Report each duplicated ID exactly once.
+        for record_id, entries in record_indices.items():
+            if len(entries) > 1:
+                add_issue(
+                    "DUPLICATE_RECORD_ID",
+                    f"Duplicate record ID detected: {record_id}",
+                    record_id,
+                    "record_id",
+                )
 
-                if is_correction:
-                    continue  # Skip correction records for previous_record_id validation
+        # Only unique IDs can be used for reference validation.
+        unique_records = {
+            record_id: entries[0]
+            for record_id, entries in record_indices.items()
+            if len(entries) == 1
+        }
 
-                if session_id not in normal_records_by_session:
-                    normal_records_by_session[session_id] = []
-                normal_records_by_session[session_id].append(entry)
+        # Validate previous_record_id for normal R02/R03 records.
+        normal_chain_by_session: dict[str, list[dict[str, Any]]] = {}
 
-        # Sort by index within each session
-        for session_id in normal_records_by_session:
-            normal_records_by_session[session_id].sort(key=lambda e: e.index)
+        for record_id, entry in unique_records.items():
+            record = entry["record"]
 
-        # Validate previous_record_id for each record
-        for record_id, entries in self.record_indices.items():
-            entry = entries[0]
-
-            if entry.record_type not in ("R02", "R03"):
+            if entry["record_type"] not in ("R02", "R03"):
                 continue
 
-            is_correction = entry.record.get("correction_of_record_id") is not None
-            if is_correction:
-                continue  # Skip correction records
+            if record.get("correction_of_record_id") is not None:
+                continue
 
-            session_id = entry.session_id
-            previous_record_id_field = entry.record.get("previous_record_id", None)
-            expected_previous_record_id = None
+            normal_chain_by_session.setdefault(
+                entry["session_id"], []
+            ).append(entry)
 
-            # Get the expected previous record (if any)
-            if len(normal_records_by_session.get(session_id, [])) > 0:
-                # Find all records in this session with index less than current
-                earlier_records = [
-                    e for e in normal_records_by_session[session_id]
-                    if e.index < entry.index
-                ]
-                if earlier_records:
-                    expected_previous_record_id = earlier_records[-1].record_id
+        for session_entries in normal_chain_by_session.values():
+            session_entries.sort(key=lambda item: item["index"])
 
-            # Validate previous_record_id
-            if previous_record_id_field is not None:
-                if previous_record_id_field == "":
-                    continue  # Null value in JSON becomes "" after conversion
+            for position, entry in enumerate(session_entries):
+                record = entry["record"]
+                record_id = entry["record_id"]
+                actual_previous_id = record.get("previous_record_id")
 
-                if previous_record_id_field is None or previous_record_id_field.strip() == "":
-                    # First record in session should have null previous_record_id
-                    if len(normal_records_by_session.get(session_id, [])) > 1:
-                        from validation_report import ValidationSeverity, ValidationIssue
+                expected_previous_id = (
+                    session_entries[position - 1]["record_id"]
+                    if position > 0
+                    else None
+                )
 
-                        self.issues.append(ValidationIssue(
-                            severity=ValidationSeverity.ERROR,
-                            code="REFERENCE_ORDER_INVALID",
-                            message=f"First record in session should have null previous_record_id",
-                            record_id=record_id,
-                            field="previous_record_id",
-                            source_path=None,
-                            line_number=None,
-                        ))
-                    continue  # Valid
+                if actual_previous_id is None:
+                    if expected_previous_id is not None:
+                        add_issue(
+                            "REFERENCE_ORDER_INVALID",
+                            "A non-first normal record must reference "
+                            "the immediately preceding normal record.",
+                            record_id,
+                            "previous_record_id",
+                        )
+                    continue
 
-                if expected_previous_record_id is None:
-                    # Should be first record but has non-null previous_record_id
-                    from validation_report import ValidationSeverity, ValidationIssue
+                if actual_previous_id not in record_indices:
+                    add_issue(
+                        "REFERENCE_NOT_FOUND",
+                        f"Referenced record does not exist: "
+                        f"{actual_previous_id}",
+                        record_id,
+                        "previous_record_id",
+                    )
+                    continue
 
-                    self.issues.append(ValidationIssue(
-                        severity=ValidationSeverity.ERROR,
-                        code="REFERENCE_ORDER_INVALID",
-                        message=f"Record should not have previous_record_id as it's the first in its chain",
-                        record_id=record_id,
-                        field="previous_record_id",
-                        source_path=None,
-                        line_number=None,
-                    ))
-                elif previous_record_id_field != expected_previous_record_id:
-                    # Check if referenced record exists and is valid
-                    if previous_record_id_field not in self.record_indices:
-                        from validation_report import ValidationSeverity, ValidationIssue
+                if actual_previous_id not in unique_records:
+                    continue
 
-                        self.issues.append(ValidationIssue(
-                            severity=ValidationSeverity.ERROR,
-                            code="REFERENCE_NOT_FOUND",
-                            message=f"Referenced record {previous_record_id_field} does not exist",
-                            record_id=record_id,
-                            field="previous_record_id",
-                            source_path=None,
-                            line_number=None,
-                        ))
-                    else:
-                        referenced_entry = self.record_indices[previous_record_id_field][0]
+                target = unique_records[actual_previous_id]
 
-                        # Check type mismatch (should be R02 or R03)
-                        if referenced_entry.record_type not in ("R02", "R03"):
-                            from validation_report import ValidationSeverity, ValidationIssue
+                if target["record_type"] not in ("R02", "R03"):
+                    add_issue(
+                        "REFERENCE_TYPE_MISMATCH",
+                        "previous_record_id must reference an R02 or R03 record.",
+                        record_id,
+                        "previous_record_id",
+                    )
 
-                            self.issues.append(ValidationIssue(
-                                severity=ValidationSeverity.ERROR,
-                                code="REFERENCE_TYPE_MISMATCH",
-                                message=f"Referenced record type {referenced_entry.record_type} is not R02/R03",
-                                record_id=record_id,
-                                field="previous_record_id",
-                                source_path=None,
-                                line_number=None,
-                            ))
-                        elif referenced_entry.session_id != session_id:
-                            from validation_report import ValidationSeverity, ValidationIssue
+                if target["session_id"] != entry["session_id"]:
+                    add_issue(
+                        "REFERENCE_SESSION_MISMATCH",
+                        "Referenced record belongs to another session.",
+                        record_id,
+                        "previous_record_id",
+                    )
 
-                            self.issues.append(ValidationIssue(
-                                severity=ValidationSeverity.ERROR,
-                                code="REFERENCE_SESSION_MISMATCH",
-                                message=f"Session ID mismatch: {referenced_entry.session_id} != {session_id}",
-                                record_id=record_id,
-                                field="previous_record_id",
-                                source_path=None,
-                                line_number=None,
-                            ))
-                        elif referenced_entry.index >= entry.index:
-                            from validation_report import ValidationSeverity, ValidationIssue
+                if target["index"] >= entry["index"]:
+                    add_issue(
+                        "REFERENCE_ORDER_INVALID",
+                        "Referenced record must precede the current record.",
+                        record_id,
+                        "previous_record_id",
+                    )
 
-                            self.issues.append(ValidationIssue(
-                                severity=ValidationSeverity.ERROR,
-                                code="REFERENCE_ORDER_INVALID",
-                                message=f"Referenced record appears after current record in input",
-                                record_id=record_id,
-                                field="previous_record_id",
-                                source_path=None,
-                                line_number=None,
-                            ))
+                if actual_previous_id != expected_previous_id:
+                    add_issue(
+                        "REFERENCE_ORDER_INVALID",
+                        "Record must reference the immediately preceding "
+                        "normal R02/R03 record in its session.",
+                        record_id,
+                        "previous_record_id",
+                    )
 
-    def _validate_correction_records(self) -> None:
-        """Validate correction_of_record_id for all records."""
-        # Build a map of correction references to check for cycles and branches
-        correction_chain_map: dict[str, str] = {}  # record_id -> previous correction target
-        corrections_from_record: dict[str, list[str]] = {}  # source_record_id -> list of targets
+        # Collect valid correction edges.
+        correction_edges: dict[str, str] = {}
+        correction_children: dict[str, list[str]] = {}
 
-        # Collect all correction records
-        correction_records: List[RecordIndexEntry] = []
-        normal_records: List[RecordIndexEntry] = []
+        for record_id, entry in unique_records.items():
+            record = entry["record"]
+            target_id = record.get("correction_of_record_id")
 
-        for record_id, entries in self.record_indices.items():
-            entry = entries[0]
-            is_correction = entry.record.get("correction_of_record_id") is not None
-            correction_target = entry.record.get("correction_of_record_id", "")
-            
-            if is_correction:
-                correction_records.append(entry)
-            else:
-                normal_records.append(entry)
+            if target_id is None:
+                continue
 
-        # Check for self-reference in correction records
-        for record_id, entries in self.record_indices.items():
-            entry = entries[0]
-            correction_target = entry.record.get("correction_of_record_id", "")
-            
-            if not correction_target or correction_target.strip() == "":
-                continue  # Normal records have null correction_of_record_id
+            if target_id == record_id:
+                add_issue(
+                    "CORRECTION_SELF_REFERENCE",
+                    "A record cannot reference itself as its correction source.",
+                    record_id,
+                    "correction_of_record_id",
+                )
+                continue
 
-            if correction_target == record_id:
-                from validation_report import ValidationSeverity, ValidationIssue
+            if target_id not in record_indices:
+                add_issue(
+                    "REFERENCE_NOT_FOUND",
+                    f"Correction target does not exist: {target_id}",
+                    record_id,
+                    "correction_of_record_id",
+                )
+                continue
 
-                self.issues.append(ValidationIssue(
-                    severity=ValidationSeverity.ERROR,
-                    code="CORRECTION_SELF_REFERENCE",
-                    message=f"Record cannot reference itself in correction_of_record_id",
-                    record_id=record_id,
-                    field="correction_of_record_id",
-                    source_path=None,
-                    line_number=None,
-                ))
+            if target_id not in unique_records:
+                continue
 
-        # Check for cycles in correction references
-        def detect_cycle(start_id: str, current_id: str, path: List[str]) -> bool:
-            if current_id == start_id:
-                return True  # Found cycle
-            if current_id not in self.record_indices:
-                return False  # Referenced record doesn't exist
-            
-            target_entry = self.record_indices[current_id][0]
-            target_correction = target_entry.record.get("correction_of_record_id", "")
-            
-            if not target_correction or target_correction.strip() == "":
-                return False  # Normal record, no further chain
+            target = unique_records[target_id]
 
-            # Continue traversal
-            return detect_cycle(start_id, target_correction, path + [current_id])
+            type_matches = (
+                target["record_type"] == entry["record_type"]
+            )
+            session_matches = (
+                target["session_id"] == entry["session_id"]
+            )
 
-        for record_id, entries in self.record_indices.items():
-            entry = entries[0]
-            correction_target = entry.record.get("correction_of_record_id", "")
-            
-            if not correction_target or correction_target.strip() == "":
-                continue  # Normal records don't participate in cycles
+            if not type_matches:
+                add_issue(
+                    "REFERENCE_TYPE_MISMATCH",
+                    "Correction target must have the same record type.",
+                    record_id,
+                    "correction_of_record_id",
+                )
 
-            # Check for cycle starting from this record
-            target_entry = self.record_indices[correction_target][0] if correction_target in self.record_indices else None
-            if target_entry is not None:
-                target_type = target_entry.record_type
-                session_match = (target_entry.session_id == entry.session_id)
+            if not session_matches:
+                add_issue(
+                    "REFERENCE_SESSION_MISMATCH",
+                    "Correction target must belong to the same session.",
+                    record_id,
+                    "correction_of_record_id",
+                )
 
-                if target_type != entry.record_type and session_match:
-                    from validation_report import ValidationSeverity, ValidationIssue
+            # Keep edges for cycle detection even if type/session is invalid.
+            correction_edges[record_id] = target_id
 
-                    self.issues.append(ValidationIssue(
-                        severity=ValidationSeverity.ERROR,
-                        code="REFERENCE_TYPE_MISMATCH",
-                        message=f"Correction target type {target_type} differs from source {entry.record_type}",
-                        record_id=record_id,
-                        field="correction_of_record_id",
-                        source_path=None,
-                        line_number=None,
-                    ))
-                elif target_entry.session_id != entry.session_id:
-                    from validation_report import ValidationSeverity, ValidationIssue
+            # Only valid same-type, same-session edges participate in
+            # direct-correction branching validation.
+            if type_matches and session_matches:
+                correction_children.setdefault(target_id, []).append(
+                    record_id
+                )
 
-                    self.issues.append(ValidationIssue(
-                        severity=ValidationSeverity.ERROR,
-                        code="REFERENCE_SESSION_MISMATCH",
-                        message=f"Correction session ID mismatch",
-                        record_id=record_id,
-                        field="correction_of_record_id",
-                        source_path=None,
-                        line_number=None,
-                    ))
+        # Detect cycles iteratively. Each record has at most one outgoing edge.
+        visited: set[str] = set()
 
-                # Detect cycle
-                if detect_cycle(record_id, correction_target, [record_id]):
-                    from validation_report import ValidationSeverity, ValidationIssue
+        for start_id in unique_records:
+            if start_id in visited:
+                continue
 
-                    self.issues.append(ValidationIssue(
-                        severity=ValidationSeverity.ERROR,
-                        code="CORRECTION_CYCLE",
-                        message=f"Circular correction reference detected",
-                        record_id=record_id,
-                        field="correction_of_record_id",
-                        source_path=None,
-                        line_number=None,
-                    ))
+            path: list[str] = []
+            path_positions: dict[str, int] = {}
+            current_id: str | None = start_id
 
-        # Check for multiple corrections from same source (branching)
-        corrections_from_record = self._build_corrections_from_map()
+            while (
+                current_id is not None
+                and current_id in correction_edges
+                and current_id not in visited
+                and current_id not in path_positions
+            ):
+                path_positions[current_id] = len(path)
+                path.append(current_id)
+                current_id = correction_edges[current_id]
 
-        for source_id, targets in corrections_from_record.items():
-            if len(targets) > 1:
-                from validation_report import ValidationSeverity, ValidationIssue
+            if current_id is not None and current_id in path_positions:
+                cycle_start = path_positions[current_id]
 
-                self.issues.append(ValidationIssue(
-                    severity=ValidationSeverity.ERROR,
-                    code="MULTIPLE_CORRECTIONS",
-                    message=f"Multiple records reference the same correction target {targets[0]}",
-                    record_id=source_id,
-                    field="correction_of_record_id",
-                    source_path=None,
-                    line_number=None,
-                ))
+                for cycle_record_id in path[cycle_start:]:
+                    add_issue(
+                        "CORRECTION_CYCLE",
+                        "Circular correction reference detected.",
+                        cycle_record_id,
+                        "correction_of_record_id",
+                    )
 
-    def _build_corrections_from_map(self) -> dict[str, list[str]]:
-        """Build map of correction targets to their sources."""
-        corrections_from_record: dict[str, list[str]] = {}
+            visited.update(path)
 
-        for record_id, entries in self.record_indices.items():
-            entry = entries[0]
-            correction_target = entry.record.get("correction_of_record_id", "")
+        # Detect branching: each source may have at most one direct correction.
+        for target_id, child_ids in correction_children.items():
+            if len(child_ids) <= 1:
+                continue
 
-            if not correction_target or correction_target.strip() == "":
-                continue  # Normal records don't participate in corrections
+            for correction_record_id in child_ids:
+                add_issue(
+                    "MULTIPLE_CORRECTIONS",
+                    f"Multiple corrections reference the same source: "
+                    f"{target_id}",
+                    correction_record_id,
+                    "correction_of_record_id",
+                )
 
-            # Use first occurrence
-            target_entry = self.record_indices[correction_target][0] if correction_target in self.record_indices else None
-            
-            if target_entry is not None:
-                target_type = target_entry.record_type
-                session_match = (target_entry.session_id == entry.session_id)
-
-                if target_type == entry.record_type and session_match:
-                    if correction_target not in corrections_from_record:
-                        corrections_from_record[correction_target] = []
-                    corrections_from_record[correction_target].append(record_id)
-
-        return corrections_from_record
+        return issues
