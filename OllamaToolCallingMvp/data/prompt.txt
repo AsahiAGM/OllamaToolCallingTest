@@ -1,339 +1,886 @@
-# Day9：実際のRaw Data Schemaを使用したSchemaValidator統合テスト
+
+# 作業依頼：Day10 ReferenceValidatorの実装
 
 ## 1. 作業目的
 
-既存の `SchemaValidator` が、実際のRaw Data JSON Schemaに対してR00〜R04の各Recordを正しく検証できることを確認するテストを追加してください。
+OCA Learning DataのRaw Dataに対して、Record間の参照整合性を検証する`ReferenceValidator`を実装してください。
 
-Day8では、テストコード内で作成した小さなJSON Schemaを使い、SchemaValidatorの基本動作を5ケースで検証しました。
+今回の目的は、既存の`SchemaValidator`によるL1形式検査を通過したRecord群について、以下の参照関係を検証することです。
 
-Day9では、実際のプロジェクトで使用するRaw Data Schemaを使い、R00〜R04の正常なRecordがすべて受け入れられることを確認します。
+1. `previous_record_id`
+2. `correction_of_record_id`
 
-今回はテストコードの追加だけを行います。
+検証結果は、既存の`ValidationIssue`として返してください。
 
-SchemaValidator本体、Raw Data Schema、その他の既存実装は変更してはいけません。
+今回の作業では、L2参照整合性検査の実装と、その単体テストの作成までを行います。
 
-## 2. 作業範囲
+設計判断や仕様の補完は不要です。以下に記載した仕様・処理手順・テスト条件に従って実装してください。
 
-### Project Root
+---
 
-`OllamaToolCallingMvp`
+## 2. WorkspaceとProjectの指定
 
-### 変更対象
+**Workspace Root**
 
+`C:\Users\Asahi\Development\OllamaToolCallingTest`
+
+**Project Root**
+
+`C:\Users\Asahi\Development\OllamaToolCallingTest\OllamaToolCallingMvp`
+
+**今回の対象ファイルは、すべてProject Root基準の相対パスで指定しています。**
+
+Workspace RootとProject Rootを混同しないでください。
+
+Project Root外にファイルを作成・変更してはいけません。
+
+指定したディレクトリが見つからない場合は、別の場所に同名ファイルを作成せず、作業を停止して報告してください。
+
+---
+
+## 3. 変更対象
+
+### 3.1 新規作成するファイル
+
+- `learning_data/validation/reference_validator.py`
+- `tests/test_reference_validator.py`
+
+### 3.2 既存ファイル
+
+以下は読み取り専用です。
+
+- `learning_data/validation/validation_report.py`
 - `tests/test_schema_validator.py`
 
-### 参照を許可するファイル
+既存ファイルの変更は禁止します。
 
-次の2ファイルだけを読み取ってください。
+特に`validation_report.py`のクラス・属性・コンストラクタ・既存動作を変更しないでください。
 
-1. `learning_data/validation/schema_validator.py`
-2. `tests/test_schema_validator.py`
+### 3.3 今回の変更対象外
 
-実際のRaw Data Schemaは、テストコードからパスを指定して読み込みます。
+以下は変更しないでください。
 
-### 参照・変更禁止
-
-以下は読み取り・変更禁止です。
-
-- `README.md`
-- `Dataset.md`
-- `OCA-Learning-Data-Schema.md`
-- `oca-30day-vertical-slice-schedule.md`
-- `learning_data/validation/validation_report.py`
-- `learning_data/collection/record_factory.py`
 - `learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
-- その他の既存ソースコード・テストファイル
+- `learning_data/validation/schema_validator.py`
+- `learning_data/validation/validation_report.py`
+- `learning_data/validation/__init__.py`
+- 既存のテストファイル
+- README
+- Dataset関連文書
+- その他のファイル
 
-必要な仕様はこのプロンプトに記載しています。
+---
 
-## 3. 既存実装の仕様
+## 4. 既存実装の前提
 
-既存のSchemaValidatorは以下のインターフェースです。
+### 4.1 ValidationIssue
+
+既存の`learning_data/validation/validation_report.py`には、次のクラスが定義されています。
 
 ```python
-SchemaValidator(schema_path)
+class ValidationSeverity(str, Enum):
+    CRITICAL = "Critical"
+    ERROR = "Error"
+    WARNING = "Warning"
 
-validate_record(
-    record,
-    source_path=None,
-    line_number=None,
-) -> list[ValidationIssue]
+
+@dataclass(frozen=True, slots=True)
+class ValidationIssue:
+    severity: ValidationSeverity
+    code: str
+    message: str
+    record_id: str | None = None
+    field: str | None = None
+    source_path: str | None = None
+    line_number: int | None = None
 ```
 
-- JSON Schemaを読み込んでValidatorを初期化する。
-- JSON Schema Draft 2020-12を使用する。
-- `FormatChecker()`を設定する。
-- `iter_errors()`ですべての検証エラーを取得する。
-- エラーがなければ空のリストを返す。
-- エラーがあればValidationIssueのリストを返す。
+今回の実装では、この既存クラスをimportして使用してください。
 
-既存のインターフェースと動作を変更しないでください。
+新しいIssueクラスやSeverity Enumを作成してはいけません。
 
-## 4. テスト実装仕様
+今回生成するすべてのIssueについて、次の値を設定してください。
 
-既存の `TestSchemaValidator` クラスに、実Schemaを使ったテストを5件追加してください。
+- `severity`: `ValidationSeverity.ERROR`
+- `code`: 後述するエラーコード
+- `message`: 空でない説明文字列
+- `record_id`: 違反を検出したRecordのID
+- `field`: 違反したフィールド名
+- `source_path`: `None`
+- `line_number`: `None`
 
-既存のDay8テスト5件は削除・変更しないでください。
+今回のAPIではsource_pathとline_numberを受け取らないため、これらはNoneとします。
 
-### 4.1 実Schemaの読み込み
+### 4.2 Record種別の判定
 
-対象Schema：
+Raw Data Schemaでは、Record種別は`record_id`のプレフィックスで表現されています。
 
-`learning_data/schemas/physical/v1.0.0/raw_data.schema.json`
+例：
 
-テストファイルの場所を基準にパスを解決してください。
+```text
+R00_<UUIDv7>
+R01_<UUIDv7>
+R02_<UUIDv7>
+R03_<UUIDv7>
+R04_<UUIDv7>
+```
 
-以下の方法を使用してください。
+今回の実装では、Record種別を`record_id`の先頭3文字から判定してください。
+
+判定対象は以下の5種類です。
+
+- `R00`
+- `R01`
+- `R02`
+- `R03`
+- `R04`
+
+`record_type`など、Schemaに存在しないフィールドを参照してはいけません。
+
+入力RecordはSchemaValidatorによるL1検査を通過済みであることを前提とします。
+
+そのため、UUID形式や必須フィールドの型検査を今回のReferenceValidatorに重複実装する必要はありません。
+
+---
+
+## 5. ReferenceValidatorのインターフェース
+
+以下のクラスとメソッドを実装してください。
 
 ```python
-from pathlib import Path
+from typing import Any
 
-project_root = Path(__file__).resolve().parents[1]
-
-schema_path = (
-    project_root
-    / "learning_data"
-    / "schemas"
-    / "physical"
-    / "v1.0.0"
-    / "raw_data.schema.json"
+from learning_data.validation.validation_report import (
+    ValidationIssue,
 )
+
+
+class ReferenceValidator:
+    def validate_records(
+        self,
+        records: list[dict[str, Any]],
+    ) -> list[ValidationIssue]:
+        ...
 ```
 
-このパスを使ってSchemaValidatorを初期化してください。
+### インターフェース条件
 
-カレントディレクトリに依存する相対パスを使用してはいけません。
+- クラス名：`ReferenceValidator`
+- メソッド名：`validate_records`
+- 引数：`records: list[dict[str, Any]]`
+- 戻り値：`list[ValidationIssue]`
+- インスタンス生成時に必須引数は設けない。
+- JSONLファイルの読み書きは行わない。
+- SchemaValidatorを内部で呼び出さない。
+- ValidationReportを生成しない。
+- 入力Recordを変更しない。
+- すべての検出可能な参照違反をIssueとして返す。
+- 最初のエラーで処理を終了しない。
 
-### 4.2 共通項目
+入力Recordの順序は、Raw Dataに保存された順序を表すものとして扱ってください。
 
-R00〜R04のテストデータには、以下の共通項目を設定してください。
+---
 
-| フィールド | 値 |
+## 6. 実装仕様
+
+### 6.1 Record IDの重複検出
+
+最初に、入力されたすべてのRecordについて`record_id`の重複を検出してください。
+
+同じRecord IDが複数回出現した場合、2回目以降の出現Recordに対してIssueを生成してください。
+
+エラーコード：
+
+`DUPLICATE_RECORD_ID`
+
+フィールド：
+
+`record_id`
+
+例：
+
+```text
+入力：
+Record A: R02_xxx
+Record B: R03_yyy
+Record C: R02_xxx
+
+結果：
+Record CにDUPLICATE_RECORD_ID
+```
+
+同じIDを持つRecordが存在する場合、参照先を一意に特定できません。
+
+そのため、重複IDを持つRecordを参照先として使用して、どちらか一方を任意に選択する実装は禁止します。
+
+重複IDに関係する参照検査では、曖昧な参照先を確定したものとして扱わないでください。
+
+---
+
+### 6.2 previous_record_idの検証
+
+`previous_record_id`は、R02またはR03が同一Session内で保持する通常Recordの順序を管理する参照です。
+
+検証対象は、`record_id`がR02またはR03であり、かつ`correction_of_record_id`がNoneであるRecordです。
+
+修正版R02/R03は通常チェーンに含めません。
+
+#### 6.2.1 NULLの扱い
+
+Session内で最初に出現する通常R02/R03 Recordは、`previous_record_id`がNoneでなければなりません。
+
+同一Session内に、それ以前の通常R02/R03 Recordが存在する場合は、`previous_record_id`に直前の通常R02/R03 RecordのIDを設定しなければなりません。
+
+したがって、2件目以降の通常R02/R03で`previous_record_id`がNoneの場合は順序違反です。
+
+エラーコード：
+
+`REFERENCE_ORDER_INVALID`
+
+フィールド：
+
+`previous_record_id`
+
+#### 6.2.2 参照先の存在確認
+
+`previous_record_id`がNoneでない場合、参照先Recordが入力Record群に存在することを確認してください。
+
+存在しない場合：
+
+エラーコード：
+
+`REFERENCE_NOT_FOUND`
+
+フィールド：
+
+`previous_record_id`
+
+#### 6.2.3 参照先のRecord種別
+
+参照先はR02またはR03でなければなりません。
+
+R00、R01、R04を参照している場合：
+
+エラーコード：
+
+`REFERENCE_TYPE_MISMATCH`
+
+フィールド：
+
+`previous_record_id`
+
+#### 6.2.4 Sessionの一致
+
+参照元と参照先の`session_id`が一致しなければなりません。
+
+一致しない場合：
+
+エラーコード：
+
+`REFERENCE_SESSION_MISMATCH`
+
+フィールド：
+
+`previous_record_id`
+
+#### 6.2.5 Recordの順序
+
+参照先は、入力リスト上で参照元より前に存在しなければなりません。
+
+参照先が参照元より後ろに存在する場合：
+
+エラーコード：
+
+`REFERENCE_ORDER_INVALID`
+
+フィールド：
+
+`previous_record_id`
+
+さらに、同一Session内の通常R02/R03 Recordについて、入力順に並べたとき、各Recordの`previous_record_id`が直前の通常R02/R03 Recordを指していることを確認してください。
+
+例：
+
+```text
+正常：
+
+R02_A  previous_record_id = None
+R03_B  previous_record_id = R02_A
+R02_C  previous_record_id = R03_B
+R03_D  previous_record_id = R02_C
+
+
+異常：
+
+R02_A  previous_record_id = None
+R03_B  previous_record_id = R02_A
+R02_C  previous_record_id = R02_A
+```
+
+最後の例では、R02_Cは直前のR03_BではなくR02_Aを参照しているため、`REFERENCE_ORDER_INVALID`とします。
+
+同じSessionの通常R02/R03 Recordだけを順序検査の対象としてください。
+
+R00、R01、R04はこの順序チェーンに含めません。
+
+修正版R02/R03も通常チェーンの順序判定から除外してください。
+
+---
+
+### 6.3 correction_of_record_idの検証
+
+`correction_of_record_id`は、Recordの修正元を示す参照です。
+
+R00〜R04のすべてのRecordで修正を許可します。
+
+通常RecordではNone、修正版Recordでは修正元RecordのIDを指定します。
+
+#### 6.3.1 NULLの扱い
+
+`correction_of_record_id`がNoneの場合は正常です。
+
+この場合、修正元参照の検査は行いません。
+
+#### 6.3.2 参照先の存在確認
+
+Noneでない場合、参照先Recordが入力Record群に存在しなければなりません。
+
+存在しない場合：
+
+エラーコード：
+
+`REFERENCE_NOT_FOUND`
+
+フィールド：
+
+`correction_of_record_id`
+
+#### 6.3.3 自己参照の禁止
+
+Recordが自分自身のIDを`correction_of_record_id`に指定してはいけません。
+
+該当する場合：
+
+エラーコード：
+
+`CORRECTION_SELF_REFERENCE`
+
+フィールド：
+
+`correction_of_record_id`
+
+#### 6.3.4 Record種別の一致
+
+修正版Recordと修正元Recordの種別は一致しなければなりません。
+
+例：
+
+```text
+正常：
+R02_A -> R02_B
+R03_A -> R03_B
+
+異常：
+R02_A -> R03_B
+R04_A -> R01_B
+```
+
+種別が一致しない場合：
+
+エラーコード：
+
+`REFERENCE_TYPE_MISMATCH`
+
+フィールド：
+
+`correction_of_record_id`
+
+#### 6.3.5 Sessionの一致
+
+修正版Recordと修正元Recordの`session_id`は一致しなければなりません。
+
+一致しない場合：
+
+エラーコード：
+
+`REFERENCE_SESSION_MISMATCH`
+
+フィールド：
+
+`correction_of_record_id`
+
+#### 6.3.6 循環参照の禁止
+
+修正履歴は循環してはいけません。
+
+例：
+
+```text
+R02_A -> R02_B
+R02_B -> R02_C
+R02_C -> R02_A
+```
+
+このような循環を検出した場合、循環に関与するRecordについてIssueを生成してください。
+
+エラーコード：
+
+`CORRECTION_CYCLE`
+
+フィールド：
+
+`correction_of_record_id`
+
+自己参照は`CORRECTION_SELF_REFERENCE`で扱い、循環参照として重複報告しないでください。
+
+存在しないRecordを経由した循環判定や、Record種別・Sessionが不一致の参照を正常な修正履歴として扱ってはいけません。
+
+#### 6.3.7 修正元に対する複数の直接修正の禁止
+
+1つのRecordに対して、直接の修正版は最大1件です。
+
+例：
+
+```text
+正常：
+
+R02_A
+  |
+  v
+R02_B
+  |
+  v
+R02_C
+
+
+異常：
+
+       +--> R02_B
+       |
+R02_A -+
+       |
+       +--> R02_C
+```
+
+同じ修正元Recordを直接参照する修正版が2件以上存在する場合、該当する修正版RecordにIssueを生成してください。
+
+エラーコード：
+
+`MULTIPLE_CORRECTIONS`
+
+フィールド：
+
+`correction_of_record_id`
+
+修正版をさらに修正する場合は、直前の修正版を修正元として参照します。
+
+したがって、次のような線形履歴は正常です。
+
+```text
+R02_A <- R02_B <- R02_C
+```
+
+ここで、矢印の向きは`correction_of_record_id`が指す方向です。
+
+---
+
+## 7. エラーコード一覧
+
+今回使用するエラーコードは、以下の8種類に限定してください。
+
+| エラーコード | 用途 |
 |---|---|
-| record_id | Record種別に対応したUUIDv7形式 |
-| session_id | UUIDv7形式 |
-| correction_of_record_id | None |
-| logical_schema_version | `"1.8"` |
-| physical_schema_version | `"1.0.0"` |
-| oca_version | `"test-oca"` |
-| collector_version | `"test-collector"` |
-| environment | `{}` |
+| `DUPLICATE_RECORD_ID` | Record ID重複 |
+| `REFERENCE_NOT_FOUND` | 参照先Recordが存在しない |
+| `REFERENCE_TYPE_MISMATCH` | 参照先Recordの種別が不一致 |
+| `REFERENCE_SESSION_MISMATCH` | 参照元と参照先のSessionが不一致 |
+| `REFERENCE_ORDER_INVALID` | previous_record_idの順序違反 |
+| `CORRECTION_SELF_REFERENCE` | 自己参照 |
+| `CORRECTION_CYCLE` | 修正履歴の循環 |
+| `MULTIPLE_CORRECTIONS` | 1つの修正元に対する複数の直接修正 |
 
-UUIDv7には、次の形式に一致する固定値を使用してください。
+上記以外のエラーコードを独自に追加しないでください。
 
-```text
-018f0f2a-7b3c-7abc-8def-0123456789ab
-```
+---
 
-`record_id`は以下の形式です。
+## 8. 実装アルゴリズム
 
-```text
-R00_018f0f2a-7b3c-7abc-8def-0123456789ab
-R01_018f0f2a-7b3c-7abc-8def-0123456789ab
-R02_018f0f2a-7b3c-7abc-8def-0123456789ab
-R03_018f0f2a-7b3c-7abc-8def-0123456789ab
-R04_018f0f2a-7b3c-7abc-8def-0123456789ab
-```
+OCAによる実装のばらつきを抑えるため、次の順序で処理してください。
 
-`session_id`には、Record IDと同じUUID部分を使用してください。
+### Step 1：入力Recordのインデックス作成
 
-### 4.3 Test 6：R00の正常Record
+入力Recordの順序を保持しながら、以下の情報を取得してください。
 
-以下の固有フィールドを持つR00を作成してください。
+- Record ID
+- Session ID
+- Record種別
+- 入力リスト上のIndex
+- correction_of_record_id
+- previous_record_id
 
-```python
-{
-    "created_at": "2026-12-23T12:00:00Z",
-    "learning_mode": "ResultOnly",
-    "initial_request": "Create a test file.",
-    "pre_session_interactions": [],
-    "confirmed_prompt": None
-}
-```
+Record IDからRecord種別を取得してください。
 
-共通項目と結合した完全なRecordを検証してください。
+同じRecord IDが複数存在する場合は重複として記録し、参照先として一意に確定できない状態にしてください。
 
-期待結果：
+### Step 2：Record ID重複検査
 
-- 戻り値はリスト。
-- リストは空。
-- 例外は発生しない。
+Record IDの重複を検出し、`DUPLICATE_RECORD_ID`を生成してください。
 
-### 4.4 Test 7：R01の正常Record
+### Step 3：previous_record_id検査
 
-以下の固有フィールドを持つR01を作成してください。
+通常R02/R03 RecordをSessionごとに入力順で整理してください。
 
-```python
-{
-    "status": "Completed",
-    "started_at": "2026-12-23T12:00:00Z",
-    "completed_at": "2026-12-23T12:01:00Z",
-    "interruption_reason": None,
-    "baseline_commit_sha": None,
-    "final_commit_sha": None
-}
-```
+各Recordについて、以下を検査してください。
 
-期待結果：
+1. 最初の通常R02/R03はprevious_record_idがNoneであること。
+2. 2件目以降は直前の通常R02/R03を参照していること。
+3. 参照先が存在すること。
+4. 参照先の種別がR02/R03であること。
+5. 同一Sessionであること。
+6. 参照先が参照元より前に存在すること。
 
-- 戻り値は空のリスト。
-- 例外は発生しない。
+検査に必要な参照先を特定できない場合は、無関係な別Recordを代わりに使用しないでください。
 
-### 4.5 Test 8：R02の正常Record
+### Step 4：correction_of_record_id検査
 
-以下の固有フィールドを持つR02を作成してください。
+各Recordについて、以下を検査してください。
 
-```python
-{
-    "previous_record_id": None,
-    "created_at": "2026-12-23T12:00:00Z",
-    "request_messages": [],
-    "tool_definitions": [],
-    "response": {},
-    "tool_results": [],
-    "tool_errors": [],
-    "intermediate_evaluation": None
-}
-```
+1. Noneなら正常。
+2. 参照先が存在すること。
+3. 自己参照ではないこと。
+4. Record種別が一致すること。
+5. Sessionが一致すること。
 
-期待結果：
+有効な修正参照を対象に、以下を検査してください。
 
-- 戻り値は空のリスト。
-- 例外は発生しない。
+6. 循環参照が存在しないこと。
+7. 同一の修正元に対する直接修正版が1件以下であること。
 
-### 4.6 Test 9：R03の正常Record
+循環判定では、同じ循環を何度も重複報告しないようにしてください。
 
-以下の固有フィールドを持つR03を作成してください。
+### Step 5：Issueの返却
+
+検出したすべてのIssueをリストで返してください。
+
+正常なRecord群の場合は空のリストを返してください。
+
+---
+
+## 9. テスト仕様
+
+`tests/test_reference_validator.py`を新規作成してください。
+
+既存の`tests/test_schema_validator.py`のimport形式・unittestの構造を参考にしてください。
+
+ただし、既存テストファイルを変更してはいけません。
+
+テストは`unittest.TestCase`を使用してください。
+
+各テストでは、必要なRecordをテスト内で明示的に構築してください。
+
+Record IDは以下のような形式を使用してください。
 
 ```python
-{
-    "previous_record_id": None,
-    "source_response_record_id": None,
-    "created_at": "2026-12-23T12:00:00Z",
-    "requirements": [],
-    "constraints": [],
-    "tasks": [],
-    "assumptions": [],
-    "ambiguities": [],
-    "intermediate_evaluation": None
-}
+"R02_018f0f2a-7b3c-7abc-8def-0123456789ab"
 ```
 
-期待結果：
+Schemaに存在するフィールド名を使用してください。
 
-- 戻り値は空のリスト。
-- 例外は発生しない。
+`record_type`など存在しないフィールドを追加しないでください。
 
-### 4.7 Test 10：R04の正常Record
+### 必須テストケース
 
-以下の固有フィールドを持つR04を作成してください。
+**Test 01：previous_record_idがNoneの最初のR02**
 
-```python
-{
-    "result": "Pass",
-    "evaluation_criteria_version": "1.0",
-    "evaluated_at": "2026-12-23T12:00:00Z",
-    "comments": None,
-    "evaluator": "User"
-}
-```
+- 同一Session内に通常R02/R03が存在しない。
+- `previous_record_id`がNone。
+- 期待結果：空のIssueリスト。
 
-期待結果：
+**Test 02：正常なprevious_record_id**
 
-- 戻り値は空のリスト。
-- 例外は発生しない。
+- 同一Session内にR02とR03を入力順に配置する。
+- R02のprevious_record_idはNone。
+- R03のprevious_record_idはR02のID。
+- 期待結果：空のIssueリスト。
 
-## 5. 実装上の制約
+**Test 03：previous_record_idの参照先が存在しない**
 
-- 変更してよいファイルは `tests/test_schema_validator.py` だけです。
-- 既存のDay8テスト5件は維持してください。
-- SchemaValidator本体を変更してはいけません。
-- Raw Data Schemaを変更してはいけません。
-- RecordFactoryを使用しないでください。
-- 新しいライブラリを追加しないでください。
-- 新しいファイルを作成しないでください。
-- テスト仕様を独自に追加・変更しないでください。
-- UUIDの形式を簡略化しないでください。
-- 必須フィールドを省略しないでください。
-- Schemaに合わせるために既存Schemaを変更してはいけません。
+- 存在しないIDを指定する。
+- 期待結果：`REFERENCE_NOT_FOUND`。
 
-今回のテストはSchemaValidatorの統合確認であり、RecordFactoryの動作確認ではありません。
+**Test 04：previous_record_idの参照先がR02/R03以外**
 
-## 6. 作業手順
+- R01などを参照する。
+- 期待結果：`REFERENCE_TYPE_MISMATCH`。
 
-以下の順序で実施してください。
+**Test 05：previous_record_idのSessionが異なる**
 
-### Step 1：既存ファイルの確認
+- 参照先と参照元でsession_idを変える。
+- 期待結果：`REFERENCE_SESSION_MISMATCH`。
+
+**Test 06：previous_record_idが未来のRecordを参照する**
+
+- 参照先を入力リスト上で参照元より後ろに配置する。
+- 期待結果：`REFERENCE_ORDER_INVALID`。
+
+**Test 07：previous_record_idが直前の通常Recordを指していない**
+
+- 同一SessionにR02、R03、R02を配置する。
+- 3件目のR02が最初のR02を参照する。
+- 期待結果：3件目のRecordに`REFERENCE_ORDER_INVALID`。
+
+**Test 08：修正版R02/R03が通常チェーンから除外される**
+
+- 通常R02を1件配置する。
+- その修正版R02を配置する。
+- さらに通常R03を配置する。
+- 修正版R02はprevious_record_idの通常チェーン検査対象にしない。
+- 通常R03は通常R02を参照する。
+- 期待結果：空のIssueリスト。
+
+**Test 09：correction_of_record_idがNone**
+
+- 通常Recordを配置する。
+- 期待結果：空のIssueリスト。
+
+**Test 10：正常な同種別・同一Sessionの修正参照**
+
+- R02の修正版が同じSessionのR02を参照する。
+- 期待結果：空のIssueリスト。
+
+**Test 11：correction_of_record_idの参照先が存在しない**
+
+- 存在しないRecord IDを指定する。
+- 期待結果：`REFERENCE_NOT_FOUND`。
+
+**Test 12：correction_of_record_idのRecord種別が異なる**
+
+- R02からR03を参照する。
+- 期待結果：`REFERENCE_TYPE_MISMATCH`。
+
+**Test 13：correction_of_record_idのSessionが異なる**
+
+- 修正版と修正元のsession_idを変える。
+- 期待結果：`REFERENCE_SESSION_MISMATCH`。
+
+**Test 14：自己参照**
+
+- Record自身のIDをcorrection_of_record_idに指定する。
+- 期待結果：`CORRECTION_SELF_REFERENCE`。
+- 同時に`CORRECTION_CYCLE`を生成しないこと。
+
+**Test 15：修正履歴の循環**
+
+- 3件の同種別・同一SessionのRecordを用意する。
+- AがBを参照し、BがCを参照し、CがAを参照する循環を作る。
+- 期待結果：`CORRECTION_CYCLE`を検出する。
+- 同じ循環を重複して報告しないこと。
+
+**Test 16：同じ修正元に対する複数の直接修正**
+
+- 2件の修正版Recordが同じ修正元Recordを参照する。
+- 期待結果：該当する修正版Recordに`MULTIPLE_CORRECTIONS`。
+
+**Test 17：Record ID重複**
+
+- 同じrecord_idを持つRecordを2件以上配置する。
+- 期待結果：2件目以降に`DUPLICATE_RECORD_ID`。
+
+**Test 18：複数の異なる参照違反を同時に検出**
+
+- previous_record_idの参照先不存在と、correction_of_record_idの参照先不存在など、複数の独立した違反を含める。
+- 期待結果：すべての違反に対応するIssueが返る。
+- 最初のエラーで処理を終了しないこと。
+
+**Test 19：複数Sessionの正常なRecord群**
+
+- Session AとSession Bにそれぞれ正常なR02/R03チェーンを作る。
+- 期待結果：空のIssueリスト。
+- 異なるSession間のチェーンが混ざらないこと。
+
+**Test 20：空のRecordリスト**
+
+- `validate_records([])`を実行する。
+- 期待結果：空のIssueリスト。
+
+### テストで共通して確認する事項
+
+該当するIssueについて、以下を確認してください。
+
+- 戻り値がlistである。
+- 要素がValidationIssueである。
+- severityが`ValidationSeverity.ERROR`である。
+- codeが期待した値である。
+- record_idが違反元RecordのIDである。
+- fieldが対象フィールド名である。
+- messageが空文字列ではない。
+- source_pathがNoneである。
+- line_numberがNoneである。
+
+テストメソッドはすべて`TestReferenceValidator`クラス内に配置してください。
+
+Pythonのインデントを崩さないでください。
+
+テストコードを作成しただけでテスト実行済みと報告してはいけません。
+
+---
+
+## 10. 実装上の制約
+
+以下を厳守してください。
+
+1. 新しい外部ライブラリを追加しない。
+2. 既存のValidationIssueとValidationSeverityを再利用する。
+3. SchemaValidatorの処理を再実装しない。
+4. JSONLファイルの読み書きを実装しない。
+5. ValidationReportの生成や保存を実装しない。
+6. source_response_record_idの検査を追加しない。
+7. LifecycleValidatorを実装しない。
+8. 既存Schemaを変更しない。
+9. 既存テストを変更しない。
+10. 指定した2ファイル以外を変更しない。
+11. Git add、commit、pushを実行しない。
+12. テストを実行しない。テスト実行はユーザーが行う。
+13. 仕様にないエラーコードを追加しない。
+14. 入力Recordを変更しない。
+15. 参照先を推測で補完しない。
+
+既存コードとの矛盾や、指定仕様を実装できない状態が見つかった場合は、独自判断で仕様を変更せず、作業を停止して報告してください。
+
+---
+
+## 11. OCAの作業手順
+
+以下の順序を守ってください。
+
+### Step 1：依頼内容の確認
+
+現在の依頼本文を確認してください。
+
+作業仕様はこの依頼本文を正とします。
+
+READMEや設計文書を追加で読み込まないでください。
+
+### Step 2：既存ファイルの最小限の確認
 
 次の2ファイルだけを読み取ってください。
 
-1. `learning_data/validation/schema_validator.py`
+1. `learning_data/validation/validation_report.py`
 2. `tests/test_schema_validator.py`
 
-既存のテスト5件とSchemaValidatorのインターフェースを確認してください。
+確認する内容は以下に限定します。
 
-### Step 2：編集
+- ValidationIssueとValidationSeverityの実際の定義
+- importの形式
+- unittestの既存構造
+- テスト用Recordの構築方法
 
-既存の `TestSchemaValidator` クラスに、Test 6〜Test 10を追加してください。
+既に読み取った内容を確認するために同じファイルを再読込しないでください。
 
-既存テストを削除・置換してはいけません。
+### Step 3：新規ファイルの状態確認
 
-現在のテストファイルは空ではありません。
+以下の2ファイルについて、現在の状態を確認してください。
 
-ファイルの状態を確認したうえで、既存内容を維持できる適切な編集Toolを選択してください。
+- `learning_data/validation/reference_validator.py`
+- `tests/test_reference_validator.py`
 
-`create_file`は禁止です。
+ファイルの状態に応じて適切なToolを選択してください。
 
-Toolの実行に失敗した場合、同じToolと引数で無条件に再試行してはいけません。エラー原因を確認し、適切な代替手段がなければ停止してください。
+- 存在しないファイル：`create_file`
+- 存在する空ファイル：`insert_file_lines`など、空ファイルへの挿入に対応するTool
+- 存在する非空ファイル：既存内容を確認し、勝手に上書きしない
 
-### Step 3：編集後の再読込
+既存ファイルの状態を確認せずに編集Toolを選択しないでください。
 
-編集後、必ず `tests/test_schema_validator.py` 全体を再読込してください。
+Toolが拒否された場合は、エラー内容を確認してから対応してください。同じToolと同じ引数を無条件に繰り返さないでください。
+
+### Step 4：ReferenceValidatorの実装
+
+本依頼の仕様と実装アルゴリズムに従って、`reference_validator.py`を作成してください。
+
+処理を必要以上に抽象化せず、各検査の目的と条件が明確に分かる実装にしてください。
+
+不要なクラス、ファイル、ヘルパー関数を追加しないでください。
+
+### Step 5：テストの作成
+
+`test_reference_validator.py`を作成してください。
+
+上記20ケースをすべて実装してください。
+
+各テストの入力・期待値・Assertionを明確にしてください。
+
+### Step 6：編集後の再読込
+
+編集した2ファイルを、それぞれ全文再読込してください。
 
 以下を確認してください。
 
-- Day8のテスト5件が残っている。
-- Day9のテスト5件が追加されている。
-- 合計10件のテストメソッドが存在する。
-- すべてのテストメソッドが `TestSchemaValidator` クラス内にある。
-- インデントが正しい。
-- 必要なimportが存在する。
-- ファイルの末尾が欠落していない。
-- 変更対象外のファイルを編集していない。
+- 指定したパスにファイルが存在する。
+- ファイルが空ではない。
+- 実装内容が保存されている。
+- ファイルの先頭・末尾が欠落していない。
+- PythonのコードにMarkdownコードフェンスが混入していない。
+- `ReferenceValidator`のクラス・メソッドが正しい位置に存在する。
+- テストメソッドが`TestReferenceValidator`クラス内に存在する。
+- テストメソッドのインデントが正しい。
+- 指定した20ケースが実装されている。
+- 既存ファイルや対象外ファイルを変更していない。
 
-### Step 4：最終報告
+再読込の結果、内容が欠落している場合は、欠落箇所だけを修正してください。
 
-以下を報告してください。
+同じファイルを何度も全範囲で読み込むことは避けてください。
 
-1. 変更したファイル
-2. 追加したテストケース
-3. 編集後の再読込結果
-4. 未実施の検証
-5. 未解決事項
+### Step 7：完了報告
 
-## 7. 実行禁止事項
+次の形式で報告してください。
 
-今回はOCAによるテスト実行を行いません。
+1. **変更したファイル**
+   - ファイルパス
+   - 実装内容
 
-- Pythonコマンドを実行しない。
-- unittestを実行しない。
-- pytestを実行しない。
-- Git操作を行わない。
-- `git_diff`、`git_add`、`git_commit`を呼び出さない。
-- 指定外のファイル調査を行わない。
+2. **実装した検証**
+   - previous_record_id
+   - correction_of_record_id
+   - 重複ID
+   - 循環参照
+   - 複数修正
 
-テスト実行はユーザー側で実施します。
+3. **テスト**
+   - 作成したテスト数
+   - 実装したTest 01〜20の確認
+   - テストを実行していないこと
 
-## 8. 完了条件
+4. **再読込確認**
+   - 2ファイルの全文再読込結果
+   - クラス・メソッド・インデントの確認結果
 
-以下のすべてを満たした場合のみ作業完了としてください。
+5. **変更範囲**
+   - 指定外ファイルを変更していないこと
 
-1. R00〜R04それぞれの正常Recordを検証するテストが追加されている。
-2. すべてのテストが実際のRaw Data Schemaを使用する。
-3. 各テストの期待結果が空のエラーリストである。
-4. Day8の既存テスト5件が維持されている。
-5. 変更対象が `tests/test_schema_validator.py` だけである。
-6. 編集後のファイルを再読込している。
-7. テストを実行していないことを明示している。
+6. **未確認事項・問題**
+   - 実装できなかった仕様
+   - 確認できなかった内容
+   - 発生したToolエラー
+   - その他の残存問題
 
-不明点や既存Schemaとの矛盾が見つかった場合、Schemaやテスト仕様を独自判断で変更せず、問題と該当箇所を報告して停止してください。
+実施していない検証を完了済みとして報告しないでください。
+
+---
+
+## 12. 完了条件
+
+以下をすべて満たした場合に、OCA側の作業完了とします。
+
+- `learning_data/validation/reference_validator.py`が作成されている。
+- `tests/test_reference_validator.py`が作成されている。
+- 指定したインターフェースが実装されている。
+- 8種類のエラーコードが仕様どおりに使用されている。
+- 20ケースのテストコードが作成されている。
+- テストコードがTestCaseクラス内に正しく配置されている。
+- 編集後の2ファイルを再読込して内容を確認している。
+- 指定外のファイルを変更していない。
+- テスト未実行であることを明示している。
+- 未確認事項を隠さず報告している。
+
+**この依頼では、実装とテストコードの作成までを行ってください。テスト実行およびGit操作は行わないでください。**
