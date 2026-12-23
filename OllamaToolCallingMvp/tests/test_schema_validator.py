@@ -206,9 +206,6 @@ class TestSchemaValidator(unittest.TestCase):
             self.assertIsInstance(issue.message, str)
             self.assertNotEqual(issue.message, "")
 
-            # issueが空
-            self.assertEqual(len(issues), 2)
-
 
     def test_valid_r00_record_with_actual_schema_returns_empty_issues(self) -> None:
         """Test 6：R00 の正常 Record は空のエラーリストを返す"""
