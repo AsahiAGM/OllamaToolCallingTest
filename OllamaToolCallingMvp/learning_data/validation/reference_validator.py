@@ -225,13 +225,12 @@ class ReferenceValidator:
             # Keep edges for cycle detection even if type/session is invalid.
             correction_edges[record_id] = target_id
 
-            # Only valid same-type, same-session edges participate in
-            # direct-correction branching validation.
-            if type_matches and session_matches:
-                correction_children.setdefault(target_id, []).append(
-                    record_id
-                )
+            # Add ALL correction edges to correction_children for branch detection,
+            # regardless of type/session matches. Branch detection is independent
+            # of type/session validation (per specification 5.1).
+            correction_children.setdefault(target_id, []).append(record_id)
 
+            # Type and session mismatches are reported separately via Issues.
         # Detect cycles iteratively. Each record has at most one outgoing edge.
         visited: set[str] = set()
 

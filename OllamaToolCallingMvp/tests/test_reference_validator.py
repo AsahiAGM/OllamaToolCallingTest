@@ -328,5 +328,130 @@ class TestReferenceValidator(unittest.TestCase):
         self.assertEqual(len(duplicate_issues), 1)
 
 
+    def test_23_multiple_stage_correction_history(self):
+        """Test 23: Multiple stage correction history (linear chain is valid)."""
+        records = [
+            {"record_id": "R00_A", "session_id": self.session_a, "correction_of_record_id": None},
+            {"record_id": "R00_B", "session_id": self.session_a, "correction_of_record_id": "R00_A"},
+            {"record_id": "R00_C", "session_id": self.session_a, "correction_of_record_id": "R00_B"},
+        ]
+        self.assertEqual(self.validator.validate_records(records), [])
+
+    def test_24_type_mismatch_with_correction_branch(self):
+        """Test 24: Correction branch with record type mismatch."""
+        records = [
+            {"record_id": "R00_A", "session_id": self.session_a, "correction_of_record_id": None},
+            {"record_id": "R00_B", "session_id": self.session_a, "correction_of_record_id": "R00_A"},
+            {"record_id": "R01_C", "session_id": self.session_a, "correction_of_record_id": "R00_A"},
+        ]
+        issues = self.validator.validate_records(records)
+
+        type_mismatch_issues = [
+            issue for issue in issues
+            if issue.code == "REFERENCE_TYPE_MISMATCH"
+        ]
+
+        multiple_corrections_issues = [
+            issue for issue in issues
+            if issue.code == "MULTIPLE_CORRECTIONS"
+        ]
+
+        # C should have type mismatch (R01 vs R00)
+        self.assertEqual(
+            len(type_mismatch_issues),
+            1,
+            f"Expected 1 REFERENCE_TYPE_MISMATCH on C, got: {type_mismatch_issues}",
+        )
+        self.assertIn("C", type_mismatch_issues[0].record_id)
+
+        # Both B and C should have MULTIPLE_CORRECTIONS (branching on A)
+        multiple_corrections_record_ids = {
+            issue.record_id for issue in multiple_corrections_issues
+        }
+        self.assertEqual(
+            multiple_corrections_record_ids,
+            {"R00_B", "R01_C"},
+        )
+
+    def test_25_session_mismatch_with_correction_branch(self):
+        """Test 25: Correction branch with session mismatch."""
+        records = [
+            {"record_id": "R00_A", "session_id": self.session_a, "correction_of_record_id": None},
+            {"record_id": "R00_B", "session_id": self.session_a, "correction_of_record_id": "R00_A"},
+            {"record_id": "R00_C", "session_id": self.session_b, "correction_of_record_id": "R00_A"},
+        ]
+        issues = self.validator.validate_records(records)
+
+        session_mismatch_issues = [
+            issue for issue in issues
+            if issue.code == "REFERENCE_SESSION_MISMATCH"
+        ]
+
+        multiple_corrections_issues = [
+            issue for issue in issues
+            if issue.code == "MULTIPLE_CORRECTIONS"
+        ]
+
+        # C should have session mismatch
+        self.assertEqual(
+            len(session_mismatch_issues),
+            1,
+            f"Expected 1 REFERENCE_SESSION_MISMATCH on C, got: {session_mismatch_issues}",
+        )
+        self.assertIn("C", session_mismatch_issues[0].record_id)
+
+        # Both B and C should have MULTIPLE_CORRECTIONS (branching on A)
+        multiple_corrections_record_ids = {
+            issue.record_id for issue in multiple_corrections_issues
+        }
+        self.assertEqual(
+            multiple_corrections_record_ids,
+            {"R00_B", "R00_C"},
+        )
+
+    def test_26_multiple_sessions_independent_normal_chains(self):
+        """Test 26: Independent normal chains in multiple sessions."""
+        records = [
+            {"record_id": "R02_A", "session_id": self.session_a, "previous_record_id": None},
+            {"record_id": "R03_B", "session_id": self.session_a, "previous_record_id": "R02_A"},
+            {"record_id": "R02_C", "session_id": self.session_b, "previous_record_id": None},
+            {"record_id": "R03_D", "session_id": self.session_b, "previous_record_id": "R02_C"},
+        ]
+        self.assertEqual(self.validator.validate_records(records), [])
+
+    def test_27_corrected_r02_r03_excluded_from_normal_chain(self):
+        """Test 27: Corrected R02/R03 excluded from normal chain."""
+        records = [
+            {"record_id": "R02_A", "session_id": self.session_a, "previous_record_id": None},
+            {"record_id": "R02_B", "session_id": self.session_a, "correction_of_record_id": "R02_A"},
+            {"record_id": "R03_C", "session_id": self.session_a, "previous_record_id": "R02_A"},
+        ]
+        self.assertEqual(self.validator.validate_records(records), [])
+
+    def test_28_normal_chain_references_correction_record(self):
+        """Test 28: Normal chain references a correction record - should be invalid."""
+        records = [
+            {"record_id": "R02_A", "session_id": self.session_a, "previous_record_id": None},
+            {"record_id": "R02_B", "session_id": self.session_a, "correction_of_record_id": "R02_A"},
+            {"record_id": "R03_C", "session_id": self.session_a, "previous_record_id": "R02_B"},
+        ]
+        issues = self.validator.validate_records(records)
+
+        # C references B (a correction record), but should reference A
+        order_invalid_issues = [
+            issue for issue in issues
+            if issue.code == "REFERENCE_ORDER_INVALID"
+        ]
+
+        self.assertEqual(len(order_invalid_issues), 1,
+            f"Expected 1 REFERENCE_ORDER_INVALID, got: {order_invalid_issues}")
+
+        # The issue should be on C
+        self.assertEqual(
+            order_invalid_issues[0].record_id,
+            "R03_C",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
