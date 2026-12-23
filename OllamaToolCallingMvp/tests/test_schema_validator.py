@@ -209,3 +209,219 @@ class TestSchemaValidator(unittest.TestCase):
             # issueが空
             self.assertEqual(len(issues), 2)
 
+
+    def test_valid_r00_record_with_actual_schema_returns_empty_issues(self) -> None:
+        """Test 6：R00 の正常 Record は空のエラーリストを返す"""
+        from pathlib import Path
+        
+        project_root = Path(__file__).resolve().parents[1]
+        schema_path = (
+            project_root
+            / "learning_data"
+            / "schemas"
+            / "physical"
+            / "v1.0.0"
+            / "raw_data.schema.json"
+        )
+        
+        validator = SchemaValidator(schema_path)
+        
+        common_fields = {
+            "record_id": "R00_018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "session_id": "018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "correction_of_record_id": None,
+            "logical_schema_version": "1.8",
+            "physical_schema_version": "1.0.0",
+            "oca_version": "test-oca",
+            "collector_version": "test-collector",
+            "environment": {}
+        }
+        
+        r00_record = {
+            **common_fields,
+            "created_at": "2026-12-23T12:00:00Z",
+            "learning_mode": "ResultOnly",
+            "initial_request": "Create a test file.",
+            "pre_session_interactions": [],
+            "confirmed_prompt": None
+        }
+        
+        issues = validator.validate_record(r00_record)
+        
+        # 戻り値はリスト
+        self.assertIsInstance(issues, list)
+        
+        # リストは空
+        self.assertEqual(issues, [])
+
+    def test_valid_r01_record_with_actual_schema_returns_empty_issues(self) -> None:
+        """Test 7：R01 の正常 Record は空のエラーリストを返す"""
+        from pathlib import Path
+        
+        project_root = Path(__file__).resolve().parents[1]
+        schema_path = (
+            project_root
+            / "learning_data"
+            / "schemas"
+            / "physical"
+            / "v1.0.0"
+            / "raw_data.schema.json"
+        )
+        
+        validator = SchemaValidator(schema_path)
+        
+        common_fields = {
+            "record_id": "R01_018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "session_id": "018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "correction_of_record_id": None,
+            "logical_schema_version": "1.8",
+            "physical_schema_version": "1.0.0",
+            "oca_version": "test-oca",
+            "collector_version": "test-collector",
+            "environment": {}
+        }
+        
+        r01_record = {
+            **common_fields,
+            "status": "Completed",
+            "started_at": "2026-12-23T12:00:00Z",
+            "completed_at": "2026-12-23T12:01:00Z",
+            "interruption_reason": None,
+            "baseline_commit_sha": None,
+            "final_commit_sha": None
+        }
+        
+        issues = validator.validate_record(r01_record)
+        
+        # 戻り値は空のリスト
+        self.assertEqual(issues, [])
+
+    def test_valid_r02_record_with_actual_schema_returns_empty_issues(self) -> None:
+        """Test 8：R02 の正常 Record は空のエラーリストを返す"""
+        from pathlib import Path
+        
+        project_root = Path(__file__).resolve().parents[1]
+        schema_path = (
+            project_root
+            / "learning_data"
+            / "schemas"
+            / "physical"
+            / "v1.0.0"
+            / "raw_data.schema.json"
+        )
+        
+        validator = SchemaValidator(schema_path)
+        
+        common_fields = {
+            "record_id": "R02_018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "session_id": "018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "correction_of_record_id": None,
+            "logical_schema_version": "1.8",
+            "physical_schema_version": "1.0.0",
+            "oca_version": "test-oca",
+            "collector_version": "test-collector",
+            "environment": {}
+        }
+        
+        r02_record = {
+            **common_fields,
+            "previous_record_id": None,
+            "created_at": "2026-12-23T12:00:00Z",
+            "request_messages": [],
+            "tool_definitions": [],
+            "response": {},
+            "tool_results": [],
+            "tool_errors": [],
+            "intermediate_evaluation": None
+        }
+        
+        issues = validator.validate_record(r02_record)
+        
+        # 戻り値は空のリスト
+        self.assertEqual(issues, [])
+
+    def test_valid_r03_record_with_actual_schema_returns_empty_issues(self) -> None:
+        """Test 9：R03 の正常 Record は空のエラーリストを返す"""
+        from pathlib import Path
+        
+        project_root = Path(__file__).resolve().parents[1]
+        schema_path = (
+            project_root
+            / "learning_data"
+            / "schemas"
+            / "physical"
+            / "v1.0.0"
+            / "raw_data.schema.json"
+        )
+        
+        validator = SchemaValidator(schema_path)
+        
+        common_fields = {
+            "record_id": "R03_018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "session_id": "018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "correction_of_record_id": None,
+            "logical_schema_version": "1.8",
+            "physical_schema_version": "1.0.0",
+            "oca_version": "test-oca",
+            "collector_version": "test-collector",
+            "environment": {}
+        }
+        
+        r03_record = {
+            **common_fields,
+            "previous_record_id": None,
+            "source_response_record_id": None,
+            "created_at": "2026-12-23T12:00:00Z",
+            "requirements": [],
+            "constraints": [],
+            "tasks": [],
+            "assumptions": [],
+            "ambiguities": [],
+            "intermediate_evaluation": None
+        }
+        
+        issues = validator.validate_record(r03_record)
+        
+        # 戻り値は空のリスト
+        self.assertEqual(issues, [])
+
+    def test_valid_r04_record_with_actual_schema_returns_empty_issues(self) -> None:
+        """Test 10：R04 の正常 Record は空のエラーリストを返す"""
+        from pathlib import Path
+        
+        project_root = Path(__file__).resolve().parents[1]
+        schema_path = (
+            project_root
+            / "learning_data"
+            / "schemas"
+            / "physical"
+            / "v1.0.0"
+            / "raw_data.schema.json"
+        )
+        
+        validator = SchemaValidator(schema_path)
+        
+        common_fields = {
+            "record_id": "R04_018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "session_id": "018f0f2a-7b3c-7abc-8def-0123456789ab",
+            "correction_of_record_id": None,
+            "logical_schema_version": "1.8",
+            "physical_schema_version": "1.0.0",
+            "oca_version": "test-oca",
+            "collector_version": "test-collector",
+            "environment": {}
+        }
+        
+        r04_record = {
+            **common_fields,
+            "result": "Pass",
+            "evaluation_criteria_version": "1.0",
+            "evaluated_at": "2026-12-23T12:00:00Z",
+            "comments": None,
+            "evaluator": "User"
+        }
+        
+        issues = validator.validate_record(r04_record)
+        
+        # 戻り値は空のリスト
+        self.assertEqual(issues, [])
