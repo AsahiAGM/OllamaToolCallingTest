@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from external_ai_client import ExternalAIClient
-from tools.request_reader import read_request
 from tools.registry import get_tool_definitions
 from tools.tool_loop import run_tool_call_loop
 
@@ -19,8 +18,6 @@ EXTERNAL_AI_RESPONSE_PATH = BASE_DIR / "external_ai_response.txt"
 
 def main():
     configure_console_output()
-
-    original_request = read_request()
 
     if not EXTERNAL_AI_PROMPT_PATH.is_file():
         raise FileNotFoundError(
@@ -57,18 +54,10 @@ def main():
 
     print("\n=== External AI Response Loaded ===")
 
-    combined_request = (
-        "以下はユーザーの元の依頼です。\n\n"
-        f"{original_request}\n\n"
-        "以下は外部 AI から取得した回答です。\n\n"
-        f"{external_response}\n\n"
-        "外部 AI の回答を踏まえて、元の依頼を実行してください。"
-    )
-
     messages = [
         {
             "role": "user",
-            "content": combined_request,
+            "content": external_response,
         }
     ]
 
