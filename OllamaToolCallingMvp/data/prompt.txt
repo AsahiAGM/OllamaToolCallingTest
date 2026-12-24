@@ -1,5 +1,4 @@
-`C:/Users/Asahi/Development/OllamaToolCallingTest/OllamaToolCallingMvp/external_ai_client.py` の内容を以下のコードで全文置換してください。
-ファイルが見つからない場合は新規作成してください。
+`C:/Users/Asahi/Development/OllamaToolCallingTest/OllamaToolCallingMvp/external_ai_client.py` の内容を以下で全文置換してください。
 
 ```python
 from pathlib import Path
@@ -34,4 +33,11 @@ class ExternalAIClient:
         return self.start()
 
     def __exit__(self, exc_type, exc_value, traceback):
-        self.close()
+        return self._communication.__exit__(
+            exc_type,
+            exc_value,
+            traceback,
+        )
+```
+
+テストは実行しないでください。
