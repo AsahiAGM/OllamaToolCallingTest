@@ -3,8 +3,13 @@ import os
 from pathlib import Path, PureWindowsPath
 from typing import Optional
 
-
 def get_workspace_root() -> Path:
+    """
+    Returns the workspace root directory as a Path object.
+
+    これがOCAが開発対象にするワーキングディレクトリを決定するための関数なので、機能モジュールの1つであるfile_reader.pyの中にあるのはおかしい。
+    実質エントリーポイントであるtool_call.pyに移動させ、このファイルにこの関数をimportさせるべき
+    """
     configured_root = os.environ.get("TOOL_WORKSPACE_ROOT")
 
     if configured_root:

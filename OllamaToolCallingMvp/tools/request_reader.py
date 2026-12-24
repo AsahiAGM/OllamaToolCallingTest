@@ -3,12 +3,17 @@ import json
 from pathlib import Path
 
 
-def read_request() -> str:
-    project_root = Path(__file__).resolve().parent.parent
-    data_dir = project_root / "data"
-    request_path = data_dir / "request.json"
+# Path Configuration
+PROJECT_ROOT = Path(
+    r"C:\Users\Asahi\Development\OllamaToolCallingTest\OllamaToolCallingMvp"
+)
 
-    with request_path.open("r", encoding="utf-8") as file:
+DATA_DIR = PROJECT_ROOT / "data"
+REQUEST_PATH = DATA_DIR / "request.json"
+
+
+def read_request() -> str:
+    with REQUEST_PATH.open("r", encoding="utf-8") as file:
         request_data = json.load(file)
 
     if "content_file" in request_data:
@@ -17,8 +22,8 @@ def read_request() -> str:
         if not isinstance(content_file, str) or not content_file.strip():
             raise ValueError("content_file must be a non-empty string.")
 
-        content_path = (data_dir / content_file).resolve()
-        resolved_data_dir = data_dir.resolve()
+        content_path = (DATA_DIR / content_file).resolve()
+        resolved_data_dir = DATA_DIR.resolve()
 
         if not content_path.is_relative_to(resolved_data_dir):
             raise ValueError("content_file must be inside the data directory.")
@@ -29,10 +34,7 @@ def read_request() -> str:
 
 
 def get_request_title() -> str:
-    project_root = Path(__file__).resolve().parent.parent
-    request_path = project_root / "data" / "request.json"
-
-    with request_path.open("r", encoding="utf-8") as file:
+    with REQUEST_PATH.open("r", encoding="utf-8") as file:
         request_data = json.load(file)
 
     return request_data["title"]
