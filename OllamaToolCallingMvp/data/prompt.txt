@@ -1,163 +1,37 @@
-# Day6 Prompt03：パッケージ公開APIの確定
-
-次の2ファイルだけを変更してください。
-
-1. `src/oca_external_communication/__init__.py`（全文置換）
-2. `tests/test_public_api.py`（新規作成）
-
-指定したファイル以外は変更しないでください。
-
-Pythonのテストは実行しないでください。Git操作も実行しないでください。
-
-## 1. __init__.py
-
-以下のコードで全文置換してください。
+`C:/Users/Asahi/Development/OllamaToolCallingTest/OllamaToolCallingMvp/external_ai_client.py` の内容を以下のコードで全文置換してください。
+ファイルが見つからない場合は新規作成してください。
 
 ```python
-"""OCA External Communication MVP パッケージ。"""
+from pathlib import Path
 
-from .browser import BrowserOperator
-from .session import BrowserSessionManager
-from .adapters import AIServiceAdapter, ChatGPTAdapter
-from .sender import Sender, PlaywrightSender, ChatGPTSender
-from .response import ManualResponseInput
-from .communication import ExternalAICommunication
-
-__all__ = [
-    "BrowserOperator",
-    "BrowserSessionManager",
-    "AIServiceAdapter",
-    "ChatGPTAdapter",
-    "Sender",
-    "PlaywrightSender",
-    "ChatGPTSender",
-    "ManualResponseInput",
-    "ExternalAICommunication",
-]
-```
-
-## 2. tests/test_public_api.py
-
-次の内容で新規作成してください。
-
-```python
-"""パッケージ公開APIのテスト。"""
-
-import unittest
-
-import oca_external_communication as package
-
-from oca_external_communication import (
-    BrowserOperator,
-    BrowserSessionManager,
-    AIServiceAdapter,
-    ChatGPTAdapter,
-    Sender,
-    PlaywrightSender,
-    ChatGPTSender,
-    ManualResponseInput,
-    ExternalAICommunication,
-)
-
-from oca_external_communication.browser import (
-    BrowserOperator as BrowserOperatorModule,
-)
-from oca_external_communication.session import (
-    BrowserSessionManager as BrowserSessionManagerModule,
-)
-from oca_external_communication.adapters import (
-    AIServiceAdapter as AIServiceAdapterModule,
-    ChatGPTAdapter as ChatGPTAdapterModule,
-)
-from oca_external_communication.sender import (
-    Sender as SenderModule,
-    PlaywrightSender as PlaywrightSenderModule,
-    ChatGPTSender as ChatGPTSenderModule,
-)
-from oca_external_communication.response import (
-    ManualResponseInput as ManualResponseInputModule,
-)
-from oca_external_communication.communication import (
-    ExternalAICommunication as ExternalAICommunicationModule,
-)
+from oca_external_communication import ExternalAICommunication
 
 
-class TestPublicAPI(unittest.TestCase):
+class ExternalAIClient:
+    """OCAから外部AI通信MVPを利用するための接続クライアント。"""
 
-    def test_all_exports(self):
-        expected = [
-            "BrowserOperator",
-            "BrowserSessionManager",
-            "AIServiceAdapter",
-            "ChatGPTAdapter",
-            "Sender",
-            "PlaywrightSender",
-            "ChatGPTSender",
-            "ManualResponseInput",
-            "ExternalAICommunication",
-        ]
+    def __init__(self):
+        self._communication = ExternalAICommunication()
 
-        self.assertEqual(
-            package.__all__,
-            expected,
-        )
+    def start(self):
+        """ブラウザーセッションを開始する。"""
+        self._communication.start()
+        return self
 
-    def test_all_public_classes_are_available(self):
-        for name in package.__all__:
-            with self.subTest(name=name):
-                self.assertTrue(
-                    hasattr(package, name)
-                )
+    def send_prompt(self, prompt: str) -> bool:
+        """外部AIへプロンプトを送信する。"""
+        return self._communication.send_prompt(prompt)
 
-                self.assertIsNotNone(
-                    getattr(package, name)
-                )
+    def read_response(self, response_file_path: str | Path) -> str:
+        """手動保存された外部AIの回答ファイルを読み込む。"""
+        return self._communication.read_response(response_file_path)
 
-    def test_package_imports_reference_original_classes(self):
-        self.assertIs(BrowserOperator, BrowserOperatorModule)
-        self.assertIs(BrowserSessionManager, BrowserSessionManagerModule)
-        self.assertIs(AIServiceAdapter, AIServiceAdapterModule)
-        self.assertIs(ChatGPTAdapter, ChatGPTAdapterModule)
-        self.assertIs(Sender, SenderModule)
-        self.assertIs(PlaywrightSender, PlaywrightSenderModule)
-        self.assertIs(ChatGPTSender, ChatGPTSenderModule)
-        self.assertIs(ManualResponseInput, ManualResponseInputModule)
-        self.assertIs(
-            ExternalAICommunication,
-            ExternalAICommunicationModule,
-        )
+    def close(self) -> None:
+        """ブラウザーセッションを終了する。"""
+        self._communication.close()
 
-    def test_new_sender_and_adapter_inheritance(self):
-        self.assertTrue(
-            issubclass(ChatGPTAdapter, AIServiceAdapter)
-        )
+    def __enter__(self):
+        return self.start()
 
-        self.assertTrue(
-            issubclass(PlaywrightSender, Sender)
-        )
-
-        self.assertTrue(
-            issubclass(ChatGPTSender, PlaywrightSender)
-        )
-
-
-if __name__ == "__main__":
-    unittest.main()
-```
-
-## 実装上の制約
-
-- 既存の公開クラスを削除・改名しないこと。
-- 新しいAdapter・Senderクラスをパッケージ直下からimportできるようにすること。
-- `__all__` は指定コードと完全に一致させること。
-- クラスの実装ファイルは変更しないこと。
-- `sender.py` の既存互換性用定数は変更しないこと。
-- ChatGPT回答の自動取得やStreamingは追加しないこと。
-- CLIやOCA本体との統合処理は変更しないこと。
-- 指定した2ファイル以外は変更しないこと。
-
-## 完了報告
-
-変更したファイルと実装内容を報告してください。
-
-テストは実行せず、実行手順だけ提示してください。
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
